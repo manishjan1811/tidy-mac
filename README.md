@@ -1,4 +1,4 @@
-# Tidy 7.2 • Design 02
+# Tidy 7.2.1 • Design 02
 
 ## Scan coverage · Classification and review
 
@@ -81,7 +81,7 @@ Pause waits at worker checkpoints. Resume continues that job. Stop asks whether 
 
 Use ./assemble-release.sh after checking out this branch to reconstruct the signed Tidy.zip from the Release directory. The script verifies SHA-256 before writing the final archive. The larger file is stored in parts to stay within Git hosting limits. The editable Blender source and Art/Motion.zip are sufficient for a fresh local build using ./build.sh. See [Phase 4 checks](Phase-4.md) for the measurement method.
 
-### Restore 7.1
+### Restore 7.2
 
 Finish active work, then run `./rollback.sh` in this folder. It checks the tagged ZIP checksum and signature, requests a normal quit of the installed Tidy, switches a clean checkout to the baseline tag and reopens the prior app. Uncommitted changes stop the rollback. The Phase 1 branch remains available. Saved scans live outside the checkout. macOS may prompt again for permissions after changing builds. Run `./rollback.sh --check` for verification without switching versions. To use only the earlier visual layout, switch Appearance instead.
 
@@ -101,10 +101,12 @@ Open Tidy in your personal Applications folder. This is a native macOS SwiftUI a
 
 ## Permissions
 
+The access sheet has no pending edits. Starting with 7.2.1, it allows the standard macOS quit request through to Tidy’s existing shutdown handler. Other sheets keep their normal policy. The handler still waits for a confirmed file move or index save. Run ./access-quit-test.sh to test an external quit Apple event with the permissions presenter open. Run ./restart-check.sh to test the separate in-app helper. Both tests use isolated application identifiers and require no change to Full Disk Access.
+
 On a first launch without readable protected folders, **Set up Tidy** offers disk access, folder checks and low-space notifications. A version change alone no longer opens the sheet. Returning users with limited or uncertain access can open the dismissible Review access notice on Mac overview. Return to the same sheet from **Storage → Permissions & Full Disk Access** or **All tools → Monitoring → Permissions**. A local directory check opens and closes protected folder handles without listing messages or opening files. It reports whether those locations are readable. System Settings shows the actual Full Disk Access switch.
 
 1. Click **Open Settings**. Select the installed Tidy in Privacy & Security → Full Disk Access. If it is missing, use **Show Tidy in Finder** and add that app in System Settings. macOS controls approval and authentication. [Apple explains the scope of Full Disk Access](https://support.apple.com/en-us/149699).
-2. After changing access, use **Quit & Reopen** once if needed. If macOS already restarted Tidy, the new session rechecks access itself. The old process exits before the replacement is opened. A new full scan after changing access can pick up previously skipped folders. Saved scans retain their previous coverage. You can also continue with current access and use **⇧⌘R** later.
+2. Choose **Quit & Reopen** in the macOS dialog. The Tidy access sheet permits that request. If you chose Later in System Settings, the restart button in Tidy is still available. If macOS already restarted Tidy, the new session rechecks access itself. The old process exits before the replacement is opened. A new full scan after changing access can pick up previously skipped folders. Saved scans retain their previous coverage. You can also continue with current access and use **⇧⌘R** later.
 3. **Check** in Files & Folders tests Desktop, Documents and Downloads. Drives and network shares are checked when selected. **Enable** under Low-space alerts is optional. If blocked, allow notifications for Tidy in macOS and enable alerts in Monitoring.
 4. **Protection → Scan coverage** shows remaining gaps. Read failures may still occur. The optional Terminal event recorder has its own approval requirements.
 

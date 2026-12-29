@@ -206,7 +206,7 @@ struct MainView:View {
             }
         }.animation(reduced ? nil:.easeOut(duration:0.18),value:m.moveNotice)
         .onAppear{m.keyboard.install(m);m.offerSetup()}
-        .sheet(isPresented:$m.accessPresented,onDismiss:{
+        .tidyAccessSheet(isPresented:$m.accessPresented,onDismiss:{
             m.accessStatus.afterDismiss(m)
         }){AccessSetup(model:m,status:m.accessStatus)}
         .onDisappear{m.dismissPreview()}

@@ -131,6 +131,8 @@ Use the following as samples and ratios, never as a set of immutable flat backgr
 
 ## Setup and restart
 
+Tidy 7.2.1 fixes a verified modal-sheet block on the Privacy & Security quit Apple event. Present the access sheet with tidyAccessSheet so only its own AppKit window sets preventsApplicationTerminationWhenModal to false. The system owns relaunch after its Quit & Reopen command. Only the separate in-app restart button may start the helper. Keep ordinary sheet policy and the pending-write delegate safeguards. Run ./access-quit-test.sh and ./restart-check.sh after changing this flow.
+
 Use the same visual family on the permissions sheet. A large pink shield miniature leads the heading. Keep a 618 pt sheet, 24 pt sides, 12 pt gaps, consistent 34 pt rounded actions, soft plum and violet light, readable status and coloured per-feature symbols. Full Disk Access, local folder checks and notifications have separate states. Only show a restart action after an explicit visit to permission settings when needed. Protected-directory probes are a readability check, not proof of every macOS privacy switch. Handle a first launch, a grant, a denial, an unavailable location and a changed signing identity independently. Never show Setup on every version change. Persist dismissal independently of build, consume the return marker once and make a post-return issue a dismissible banner. Never start a scan on relaunch automatically. The helper must wait for the prior process to exit before opening one replacement.
 
 ## Implementation and checks
