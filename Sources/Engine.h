@@ -1,0 +1,35 @@
+#pragma once
+#include <stdint.h>
+#include <stdbool.h>
+enum { ST_DIR=1, ST_FILE=2, ST_LINK=4, ST_CLOUD=8, ST_HARD=16, ST_PART=32, ST_MOUNT=64, ST_TRASH=128 };
+enum { ST_CACHE=1, ST_TEMP, ST_LOG, ST_BUILD, ST_DEPS, ST_CODEX, ST_AI, ST_BIN, ST_APPS, ST_SUPPORT, ST_DEV, ST_LIB, ST_MEDIA, ST_ARCHIVE, ST_MISC };
+typedef struct {
+    int64_t bytes, logical, modified;
+    uint64_t ino;
+    uint32_t parent, end, offset, uid;
+    uint16_t issue;
+    uint8_t flags, kind, project, unreadable;
+} STNode;
+typedef struct STIndex STIndex;
+typedef bool (*STProgress)(void *, uint32_t, const char *);
+STIndex *st_scan(const char *path, STProgress progress, void *ctx);
+const STNode *st_nodes(STIndex *);
+const char *st_name(STIndex *, uint32_t);
+uint32_t st_count(STIndex *);
+void st_free(STIndex *);
+bool st_matches(STIndex *, uint32_t, const char *);
+
+// Internal, versioned metadata-only snapshot. The reader verifies the root identity.
+bool st_save(STIndex *,const char *file,const char *root,int64_t timestamp);
+STIndex *st_load(const char *file,const char *root,int64_t *timestamp);
+
+typedef struct {uint64_t id; uint8_t uuid[16];} STFence;
+typedef struct {uint32_t visited,reused,directories,events; int32_t status;} STUpdate;
+typedef bool (*STChange)(void *,const char *,bool,bool);
+enum {ST_UNAVAILABLE=1, ST_RESET, ST_GAP, ST_OVERFLOW, ST_TIMEOUT, ST_NOBASE, ST_IDENTITY, ST_INTERRUPTED, ST_INCOMPLETE};
+bool st_fence(const char *root,STFence *fence);
+int st_changes(const char *root,const STFence *prior,STFence *next,STChange handler,void *ctx);
+STIndex *st_refresh(STIndex *old,const char *path,STProgress callback,void *context,STUpdate *stats);
+bool st_tracked(STIndex *s);
+bool st_save_patch(STIndex *,const char *base,const char *output,const char *root,int64_t stamp);
+STIndex *st_load_patch(const char *base,const char *input,const char *root,int64_t *stamp);

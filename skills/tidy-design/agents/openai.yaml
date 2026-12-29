@@ -1,0 +1,4 @@
+interface:
+  display_name: "Tidy Design"
+  short_description: "Design native Tidy screens, results and motion"
+  default_prompt: "Use $tidy-design to implement the requested Tidy screen and verify its scan and results states."

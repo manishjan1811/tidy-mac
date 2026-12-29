@@ -1,0 +1,14 @@
+.DS_Store
+.build/
+*.app/
+*.xcuserstate
+*.log
+*.env
+.env*
+**/xcuserdata/
+Shots/
+Performance/
+Audit/
+Design 02/
+Preview archive/
+Verification.md

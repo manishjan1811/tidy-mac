@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleExecutable</key>
+	<string>Tidy</string>
+	<key>CFBundleIconFile</key>
+	<string>Tidy.icns</string>
+	<key>CFBundleIdentifier</key>
+	<string>local.manish.Tidy</string>
+	<key>CFBundleName</key>
+	<string>Tidy</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>5.9.1</string>
+	<key>CFBundleVersion</key>
+	<string>591</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.0</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>Count the sizes of files on your Desktop for the selected scan.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Calculate storage usage in Documents for the selected scan.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Find large files and installers in Downloads for review.</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSNetworkVolumesUsageDescription</key>
+	<string>Calculate file sizes on the selected mounted volume.</string>
+	<key>NSRemovableVolumesUsageDescription</key>
+	<string>Scan the volume you choose for local storage usage.</string>
+</dict>
+</plist>
