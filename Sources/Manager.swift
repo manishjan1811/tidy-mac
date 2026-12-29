@@ -75,9 +75,12 @@ struct Manager:View {
             }else if page == .copies {
                 Picker("Sort groups",selection:$m.duplicateSort){ForEach(["Size","Name","Copies","Date"],id:\.self){Text($0)}}
             }else{
+                if page == .gaps {
+                    Button("Scan order"){var q=m.req;q.coverageSorted=false;q.sort = .disk;q.reverse=false;m.navigate(q,remember:false)}
+                }
                 ForEach(SortOrder.allCases,id:\.self){sort in
-                    Button{var r=m.req;r.sort=sort;r.reverse=false;m.navigate(r,remember:false)}label:{
-                        if m.req.sort==sort {Label(sort.rawValue,systemImage:"checkmark")}else{Text(sort.rawValue)}
+                    Button{var r=m.req;r.sort=sort;r.coverageSorted=true;r.reverse=false;m.navigate(r,remember:false)}label:{
+                        if m.req.sort==sort && (page != .gaps || m.req.coverageSorted) {Label(sort.rawValue,systemImage:"checkmark")}else{Text(sort.rawValue)}
                     }
                 }
             }
@@ -99,8 +102,8 @@ struct Manager:View {
                 if m.stale {Text("Refresh after Trash").foregroundStyle(amber)}
                 else {Text((s.restored ? "Saved · ":"")+(m.lastScan ?? s.date).formatted(date:.abbreviated,time:.shortened)).fixedSize()}
                 Spacer()
-                Button{m.go(.gaps)}label:{Label("\(countText(s.issues)) gaps",systemImage:"shield.lefthalf.filled")}
-                    .buttonStyle(.plain).foregroundStyle(s.issues>0 ? amber:muted)
+                Button{m.go(.gaps)}label:{Label(s.coverage.compact,systemImage:"shield.lefthalf.filled")}
+                    .buttonStyle(.plain).foregroundStyle(s.coverage.attention>0 ? amber:muted)
                 Button{m.start(m.disk.path)}label:{Image(systemName:"arrow.clockwise")}.disabled(m.running).help("Update changes").accessibilityLabel("Update changes")
             }else{
                 Text(page.hint).lineLimit(1).foregroundStyle(muted)
@@ -171,7 +174,7 @@ struct Manager:View {
             }.onChange(of:m.focusRow){_,row in if let row {DispatchQueue.main.async{proxy.scrollTo(row,anchor:nil)}}}
             .onChange(of:m.busy){_,busy in if !busy,let row=m.focusRow {DispatchQueue.main.async{proxy.scrollTo(row,anchor:.center)}}}
             .onAppear{if let row=m.focusRow {DispatchQueue.main.async{proxy.scrollTo(row,anchor:.center)}}}
-        }.id("\(page.rawValue)-\(m.req.folder)-\(m.req.owner ?? 0)-\(m.req.kind ?? 0)-\(m.offset)")
+        }.id("\(page.rawValue)-\(m.req.coverageFilter?.rawValue ?? -1)-\(m.req.folder)-\(m.req.owner ?? 0)-\(m.req.kind ?? 0)-\(m.offset)")
     }
     var footer:some View {
         HStack(spacing:12){
@@ -204,7 +207,7 @@ struct Manager:View {
             scope
             Divider()
             GeometryReader{g in
-                let inspect=m.inspectorOpen && m.storage != nil && (list || page == .copies || page == .map) && (g.size.width>990 || m.focusRow != nil)
+                let inspect=m.inspectorOpen && (page != .gaps || m.focusRow != nil) && m.storage != nil && (list || page == .copies || page == .map) && (g.size.width>990 || m.focusRow != nil)
                 let nav=m.categoriesOpen && (!inspect || g.size.width>1000)
                 HSplitView{
                     if nav {navigation.frame(minWidth:184,idealWidth:222,maxWidth:270)}

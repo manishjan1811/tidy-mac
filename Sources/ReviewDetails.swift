@@ -138,22 +138,22 @@ struct SideInspector:View {
             Text(path).font(.system(size:12)).foregroundStyle(muted).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)
             HStack{
                 if url != nil {Button(preview.active ? "Hide preview":"Preview"){preview.active.toggle()}.help("Inline Quick Look")}
-                if n.dir {Button("Explore"){m.open(id)}.disabled(n.mount || n.cloud)}
+                if n.dir && !n.mount && !n.cloud && (n.issue==0 || Int(n.end)>id+1) {Button("Explore"){m.open(id)}}
                 Button("Full details"){m.dismissPreview();m.selected=id}
             }
             Divider()
-            pair("On disk",size(n.bytes))
-            pair("Logical size",size(n.logical))
-            pair("Owner",m.username(n.uid))
+            if s.coverageKind(id) != .scanned {CoverageDetails(m:m,s:s,i:id)}
+            pair(n.partial ? "Measured":"On disk",s.measuredSize(id))
+            pair("Logical size",n.issue != 0 || n.cloud || n.mount ? "Unavailable":size(n.logical))
+            pair("Owner",n.ino==0 && n.issue != 0 ? "Unavailable":m.username(n.uid))
             pair("Category",n.category)
-            if n.dir {pair("Nested items",countText(Int(n.end)-id-1))}
+            if n.dir {pair("Contents",s.itemCount(id))}
             if let url {
                 pair("Type",url.pathExtension.uppercased().nonempty ?? "File")
                 if let date=try? url.resourceValues(forKeys:[.creationDateKey]).creationDate {pair("Created",date.formatted(date:.abbreviated,time:.shortened))}
             }
             if n.modified>0 {pair("Modified",Date(timeIntervalSince1970:Double(n.modified)).formatted(date:.abbreviated,time:.shortened))}
-            if n.partial && n.dir {CoverageDetails(m:m,s:s,i:id)}
-            else if let w=n.warning {pair("Coverage",w)}
+            if s.coverageKind(id) == .scanned,let w=n.warning {pair("Coverage",w)}
             if s.cloudSpans.contains(where:{$0.contains(id)}) {pair("Cloud",n.cloud ? "Online only":"Synced location")}
             if let f=m.watch.folders.first(where:{path==$0.path || path.hasPrefix($0.path+"/")}) {
                 if let link=m.watch.links[f.id] {pair("Project",link.workspace)}
@@ -226,28 +226,5 @@ struct FileThumb:View {
         }.frame(width:edge,height:edge)
             .onAppear{state.load(url,edge)}.onChange(of:url){_,u in state.load(u,edge)}
             .onDisappear{state.cancel()}.accessibilityHidden(true)
-    }
-}
-
-private final class CoverageText:ObservableObject {
-    @Published var text="Counting skipped entries…"
-}
-struct CoverageDetails:View {
-    @ObservedObject var m:StateModel
-    let s:Storage
-    let i:Int
-    @StateObject private var state=CoverageText()
-    var body:some View {
-        VStack(alignment:.leading,spacing:5){
-            Label("Partial coverage",systemImage:"info.circle.fill").font(.headline).foregroundStyle(amber)
-            Text(state.text).font(.callout.weight(.medium)).fixedSize(horizontal:false,vertical:true)
-            Text("One skipped item marks its parent folders partial. Online-only content stays in the cloud.").font(.caption).foregroundStyle(muted).fixedSize(horizontal:false,vertical:true)
-            Button("Scan coverage"){m.selected=nil;m.go(.gaps)}
-        }.frame(maxWidth:.infinity,alignment:.leading).panel(12)
-            .task(id:i){
-                let worker=Task.detached(priority:.utility){s.coverageNote(i)}
-                let note=await withTaskCancellationHandler(operation:{await worker.value},onCancel:{worker.cancel()})
-                if !Task.isCancelled {state.text=note}
-            }
     }
 }

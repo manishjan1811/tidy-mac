@@ -26,8 +26,56 @@ struct STIndex {
     void *delta;
     uint32_t *origin; // original baseline row, or UINT32_MAX for a replaced row
     uint64_t baseline;
+    struct statfs *virtuals;
+    int virtualCount;
+    uint32_t retries,recovered;
     bool mapped; // fixed-size, immutable snapshot arrays
 };
+// Snapshot the kernel mount table once per index. MNT_NOWAIT does not
+// ask a remote server to refresh mount statistics. Do not probe an autofs
+// target merely to find out what it is.
+static STIndex *new_index(void) {
+    STIndex *s=calloc(1,sizeof(*s));
+    if(!s)return NULL;
+    int count=getfsstat(NULL,0,MNT_NOWAIT);
+    if(count<=0 || count>32768)return s;
+    int capacity=count+8;
+    struct statfs *all=calloc(capacity,sizeof(*all));
+    if(!all)return s;
+    count=getfsstat(all,(int)(capacity*sizeof(*all)),MNT_NOWAIT);
+    for(int j=0;j<count && j<capacity;j++){
+        const char *type=all[j].f_fstypename;
+        if(!strcmp(type,"autofs") || !strcmp(type,"devfs") || !strcmp(type,"fdesc") || !strcmp(type,"volfs"))
+            all[s->virtualCount++]=all[j];
+    }
+    if(s->virtualCount)s->virtuals=all;else free(all);
+    return s;
+}
+bool st_is_virtual(const STIndex *s,const char *path){
+    if(!s || !path)return false;
+    for(int i=0;i<s->virtualCount;++i)
+        if(!strcmp(path,s->virtuals[i].f_mntonname))return true;
+    return false;
+}
+uint32_t st_retries(const STIndex *s){return s->retries;}
+uint32_t st_recovered(const STIndex *s){return s->recovered;}
+static bool transient(int code){
+    return code==EINTR || code==EAGAIN || code==ESTALE || code==ETIMEDOUT;
+}
+#ifdef ST_TEST
+static const char *testName;
+static int testCode,testRemaining;
+void st_test_open_error(const char *name,int code,int times){
+    testName=name;testCode=code;testRemaining=times;
+}
+#endif
+static int open_directory(int fd,const char *name){
+#ifdef ST_TEST
+    if(testRemaining>0 && !strcmp(name,testName)){testRemaining--;errno=testCode;return -1;}
+#endif
+    return openat(fd,name,O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+}
+
 const STNode *st_nodes(STIndex *s){ return s->nodes; }
 const char *st_name(STIndex *s,uint32_t i){ return s->names + s->nodes[i].offset; }
 bool st_matches(STIndex *s,uint32_t i,const char *q){return strcasestr(st_name(s,i),q)!=NULL;}
@@ -49,7 +97,7 @@ void st_free(STIndex *s){
     release_names(s);
     if(s->mapped && s->nodes)munmap(s->nodes,sizeof(STNode)*s->count);
     else free(s->nodes);
-    free(s->origin);free(s->links);free(s);
+    free(s->virtuals);free(s->origin);free(s->links);free(s);
 }
 
 static bool insert(uint64_t *table, size_t cap, uint64_t id) {
@@ -113,11 +161,20 @@ static uint8_t classify(const char *name, const char *p, bool dir, uint8_t up){
 }
 
 typedef struct { uint64_t ino; int64_t size,alloc,mtime; uint32_t uid,links,flags; dev_t dev; unsigned type,err; } Meta;
-static Meta metadata(int fd, const char *name) {
+static Meta read_meta(int fd, const char *name) {
     struct stat st;
     if(fstatat(fd,name,&st,AT_SYMLINK_NOFOLLOW)) return (Meta){.err=errno};
     return (Meta){st.st_ino, st.st_size, st.st_blocks*512, st.st_mtimespec.tv_sec, st.st_uid, st.st_nlink,st.st_flags,st.st_dev,
         S_ISDIR(st.st_mode)?VDIR:S_ISREG(st.st_mode)?VREG:S_ISLNK(st.st_mode)?VLNK:VNON,0};
+}
+static Meta metadata(STIndex *s,int fd,const char *name){
+    Meta m=read_meta(fd,name);
+    if(transient(m.err)){
+        if(s)s->retries++;
+        m=read_meta(fd,name);
+        if(s && !m.err)s->recovered++;
+    }
+    return m;
 }
 static void walk(STIndex *,int,char *,size_t,uint32_t,unsigned);
 #include "Delta.inc"
@@ -154,6 +211,7 @@ static void visit(STIndex *s,int fd,char *path,size_t len,const char *name,Meta 
         if(len+n+1>PATH_MAX){node.issue=ENAMETOOLONG;}
         else {path[len]='/';memcpy(path+len+1,name,n);}
     }
+    if(m.type==VDIR && !node.issue && st_is_virtual(s,path))node.flags|=ST_MOUNT;
     node.kind=classify(name,path,m.type==VDIR,i?s->nodes[parent].kind:ST_MISC);
     if(node.kind==ST_BIN) node.flags|=ST_TRASH;
     if(m.type==VREG && !(node.flags&ST_MOUNT)){
@@ -174,18 +232,34 @@ static void visit(STIndex *s,int fd,char *path,size_t len,const char *name,Meta 
     uint32_t progress=d?d->stats->visited:i;
     if((progress%2048)==0 && s->progress && !s->progress(s->context,progress,path))s->stop=true;
     if(!s->stop && m.type==VDIR && !(node.flags&ST_PART)){
-        int child=openat(fd,i?name:path,O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+        const char *entry=i?name:path;
+        int child=open_directory(fd,entry);
+        bool retried=child<0 && transient(errno);
+        if(retried){s->retries++;child=open_directory(fd,entry);}
         if(child<0){s->nodes[i].issue=errno;s->nodes[i].flags|=ST_PART;}
         else{
             struct stat check;
-            if(fstat(child,&check) || check.st_ino!=m.ino || check.st_dev!=m.dev){
+            int rc=fstat(child,&check);
+            if(rc<0 && !retried && transient(errno)){
+                retried=true;s->retries++;rc=fstat(child,&check);
+            }
+            if(rc<0){
+                s->nodes[i].issue=errno;s->nodes[i].flags|=ST_PART;
+            }else if(check.st_dev!=m.dev){
+                // Mount changed between bulk listing and open. Never descend.
+                s->nodes[i].flags|=ST_MOUNT|ST_PART;
+            }else if(check.st_ino!=m.ino || !S_ISDIR(check.st_mode)){
+                // Never accept an object substituted after enumeration.
                 s->nodes[i].issue=ESTALE;s->nodes[i].flags|=ST_PART;
-            }else if(d)reconcile(s,child,path,strlen(path),i,depth+1,prior);
-            else walk(s,child,path,strlen(path),i,depth+1);
+            }else{
+                if(retried)s->recovered++;
+                if(d)reconcile(s,child,path,strlen(path),i,depth+1,prior);
+                else walk(s,child,path,strlen(path),i,depth+1);
+            }
             close(child);
         }
     }
-    if(s->nodes[i].issue || (node.flags & ST_MOUNT)) s->nodes[i].unreadable=1;
+    if(s->nodes[i].issue || (s->nodes[i].flags & ST_MOUNT)) s->nodes[i].unreadable=1;
     s->nodes[i].end=s->count;
     if(i){
         s->nodes[parent].unreadable|=s->nodes[i].unreadable;
@@ -208,6 +282,11 @@ static void walk(STIndex *s,int fd,char *path,size_t len,uint32_t parent,unsigne
     bool started=false;
     while(!s->stop){
         int count=getattrlistbulk(fd,&al,buf,cap,0);
+        if(count<0 && !started && (errno==EINTR || errno==EAGAIN)){
+            s->retries++;
+            count=getattrlistbulk(fd,&al,buf,cap,0);
+            if(count>=0)s->recovered++;
+        }
         if(!count) break;
         if(count<0){
             if(started || (errno!=ENOTSUP && errno!=EINVAL && errno!=ENOSYS))goto bad;
@@ -219,7 +298,7 @@ static void walk(STIndex *s,int fd,char *path,size_t len,uint32_t parent,unsigne
                 struct dirent *e=readdir(d);
                 if(!e){int err=errno;closedir(d);d=NULL;if(err){errno=err;goto bad;} break;}
                 if(!strcmp(e->d_name,".") || !strcmp(e->d_name,".."))continue;
-                visit(s,fd,path,len,e->d_name,metadata(fd,e->d_name),parent,depth);
+                visit(s,fd,path,len,e->d_name,metadata(s,fd,e->d_name),parent,depth);
             }
             if(d)closedir(d);
             break;
@@ -250,7 +329,7 @@ static void walk(STIndex *s,int fd,char *path,size_t len,uint32_t parent,unsigne
             if(f&ATTR_FILE_LINKCOUNT)READ_TO(m.links);
             if(f&ATTR_FILE_TOTALSIZE)READ_TO(m.size);
             if(f&ATTR_FILE_ALLOCSIZE)READ_TO(m.alloc);
-            if(m.err || ((c|ATTR_CMN_ERROR)!=al.commonattr) || (m.type==VREG && f!=al.fileattr))m=metadata(fd,name);
+            if(m.err || ((c|ATTR_CMN_ERROR)!=al.commonattr) || (m.type==VREG && f!=al.fileattr))m=metadata(s,fd,name);
             visit(s,fd,path,len,name,m,parent,depth);
         }
     }
@@ -263,8 +342,8 @@ bad:
 STIndex *st_scan(const char *root, STProgress progress, void *ctx){
     char path[PATH_MAX];
     if(strlcpy(path,root,sizeof(path))>=sizeof(path))return NULL;
-    Meta m=metadata(AT_FDCWD,path);
-    STIndex *s=calloc(1,sizeof(*s)); if(!s)return NULL;
+    STIndex *s=new_index(); if(!s)return NULL;
+    Meta m=metadata(s,AT_FDCWD,path);
     s->dev=m.dev; s->progress=progress; s->context=ctx;
     st_fence(root,&s->fence);
     const char *base=strrchr(root,'/');
@@ -342,7 +421,7 @@ STIndex *st_load(const char *file,const char *root,int64_t *timestamp) {
         || !h.count || h.count>12000000 || !h.used || h.used>1000000000 || h.device!=base.st_dev ||
         h.inode!=base.st_ino || h.timestamp<=0 || h.timestamp>time(NULL)+300 || !memchr(h.root,0,sizeof(h.root)) ||
         strcmp(h.root,root))goto bad;
-    s=calloc(1,sizeof(*s));if(!s)goto bad;
+    s=new_index();if(!s)goto bad;
     if(h.version==2 && gzread(gz,&s->fence,sizeof(s->fence))!=sizeof(s->fence))goto bad;
     s->count=h.count;s->used=h.used;s->dev=h.device;
     unsigned bytes=s->count*sizeof(STNode);
@@ -386,14 +465,14 @@ static void reconcile(STIndex *s,int fd,char *path,size_t len,uint32_t parent,un
                 reuse_branch(s,j,parent);
             }else{
                 const char *name=st_name(base,j);
-                Meta m=metadata(fd,name);
+                Meta m=metadata(s,fd,name);
                 if(m.err==ENOENT)continue;
                 visit(s,fd,path,len,name,m,parent,depth);
             }
         }
         for(Added *e=d->added[prior%4096];e && !s->stop;e=e->next){
             if(e->parent!=prior)continue;
-            Meta m=metadata(fd,e->name);
+            Meta m=metadata(s,fd,e->name);
             if(m.err==ENOENT)continue;
             visit(s,fd,path,len,e->name,m,parent,depth);
         }
@@ -462,16 +541,16 @@ static bool reconcile_links(STIndex *s,const char *root,Delta *d){
 }
 bool st_tracked(STIndex *s){return s && s->fence.id;}
 static STIndex *merge(STIndex *base,const char *root,STProgress callback,void *ctx,STUpdate *stats,
-                      const char *manual,size_t length){
+                      const char *manual,size_t length,const uint32_t *redo,uint32_t redoCount){
     memset(stats,0,sizeof(*stats));
     if(!base || (!manual && !base->fence.id)){stats->status=ST_NOBASE;return NULL;}
     char path[PATH_MAX];
-    Meta m=metadata(AT_FDCWD,root);
+    Meta m=metadata(NULL,AT_FDCWD,root);
     if(strlcpy(path,root,sizeof(path))>=PATH_MAX || m.err || m.dev!=base->dev || m.ino!=base->nodes[0].ino ||
        m.type!=VDIR || (m.flags&SF_DATALESS)){stats->status=ST_IDENTITY;return NULL;}
     Delta d={.old=base,.stats=stats,.parent=absent,.progress=callback,.ctx=ctx};
     d.marks=calloc(base->count,1);d.added=calloc(4096,sizeof(Added*));
-    STIndex *s=calloc(1,sizeof(*s));
+    STIndex *s=new_index();
     if(!d.marks || !d.added || !s){if(!stats->status)stats->status=ST_INCOMPLETE;goto done;}
     s->dev=m.dev;s->context=ctx;s->progress=callback;s->delta=&d;
     s->baseline=base->origin?base->baseline:base->fence.id;
@@ -486,7 +565,23 @@ static STIndex *merge(STIndex *base,const char *root,STProgress callback,void *c
         if(status){if(!stats->status)stats->status=status;goto done;}
     }
     if(callback && !callback(ctx,0,"Applying changes")){stats->status=ST_INTERRUPTED;goto done;}
-    if(!stats->events && base->nodes[0].modified==m.mtime){
+    // Explicitly requested rechecks share the normal journal reconciliation.
+    // Reopen from the root by descriptor, never by an untrusted saved path.
+    bool forced=false;
+    for(uint32_t j=0;j<redoCount;j++){
+        uint32_t i=redo[j];
+        if(!i || i>=base->count || !base->nodes[i].issue || (base->nodes[i].flags&(ST_CLOUD|ST_MOUNT)))continue;
+        if((j%1024)==0 && callback && !callback(ctx,0,"Rechecking skipped paths")){
+            stats->status=ST_INTERRUPTED;goto done;
+        }
+        forced=true;
+        d.marks[i]|=TREE_DIRTY;
+        while(i){
+            i=base->nodes[i].parent;
+            d.marks[i]|=CHILD_DIRTY;
+        }
+    }
+    if(!forced && !stats->events && base->nodes[0].modified==m.mtime){
         stats->reused=base->count;
         st_free(s);s=NULL;
         goto done;
@@ -512,11 +607,17 @@ done:
     return s;
 }
 STIndex *st_refresh(STIndex *base,const char *path,STProgress cb,void *ctx,STUpdate *stats){
-    return merge(base,path,cb,ctx,stats,NULL,0);
+    return merge(base,path,cb,ctx,stats,NULL,0,NULL,0);
+}
+STIndex *st_recheck(STIndex *base,const char *path,STProgress cb,void *ctx,STUpdate *stats,const uint32_t *ids,uint32_t count){
+    return merge(base,path,cb,ctx,stats,NULL,0,ids,count);
 }
 #ifdef ST_TEST
 STIndex *st_test_merge(STIndex *base,const char *path,STProgress cb,void *ctx,STUpdate *stats,const char *events,size_t n){
-    return merge(base,path,cb,ctx,stats,events,n);
+    return merge(base,path,cb,ctx,stats,events,n,NULL,0);
+}
+STIndex *st_test_recheck(STIndex *base,const char *path,STUpdate *stats,const uint32_t *ids,uint32_t count){
+    return merge(base,path,NULL,NULL,stats,"",0,ids,count);
 }
 #endif
 
@@ -570,7 +671,7 @@ STIndex *st_load_patch(const char *base,const char *input,const char *root,int64
     int64_t ignored;
     STIndex *old=st_load(base,root,&ignored);
     if(!old)return NULL;
-    STIndex *s=calloc(1,sizeof(*s));
+    STIndex *s=new_index();
     gzFile g=open_private(input);
     STHeader h;char extra;uint32_t stack[502];unsigned depth=0;
     if(!s || !g || gzread(g,&h,sizeof(h))!=sizeof(h) || h.magic!=0x54594459 ||

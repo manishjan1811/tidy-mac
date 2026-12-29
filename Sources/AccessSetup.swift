@@ -50,6 +50,8 @@ final class AccessStatus:ObservableObject {
         notifications=status
         if status != .notDetermined {alertError=""}
     }
+    @Published private(set) var lastChecked:Date?
+    @Published private(set) var checkingDisk=false
     private var checkID=0
     static let visitedKey="accessSetupBuild"
     static let pendingKey="accessSettingsPending"
@@ -81,6 +83,7 @@ final class AccessStatus:ObservableObject {
         guard !Self.fixture else{return}
         checkID+=1
         let token=checkID
+        checkingDisk=true
         if disk != .readable {disk=nil}
         DispatchQueue.global(qos:.utility).async{
             var result=DirectoryAccess.protectedFolders()
@@ -93,6 +96,8 @@ final class AccessStatus:ObservableObject {
             DispatchQueue.main.async{
                 guard self.checkID==token else{return}
                 self.disk=verified
+                self.lastChecked=Date();self.checkingDisk=false
+                if verified != .readable {self.needsReview=true}
                 if verified == .readable {
                     self.needsReview=false
                     if !self.waiting {UserDefaults.standard.removeObject(forKey:Self.pendingKey)}

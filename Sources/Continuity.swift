@@ -94,6 +94,6 @@ extension StateModel {
     }
     var scanNote:String {
         guard let s=storage else{return "Choose a drive or folder"}
-        return disk.name+"   ·   "+countText(s.count)+" entries   ·   "+size(s.nodes[0].bytes)+" on disk   ·   "+countText(s.issues)+" read errors"
+        return disk.name+"   ·   "+countText(s.count)+" entries   ·   "+size(s.nodes[0].bytes)+" on disk   ·   "+s.coverage.compact
     }
 }

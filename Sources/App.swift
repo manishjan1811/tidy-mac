@@ -51,7 +51,7 @@ struct ClassicStorageRow: View {
                     VStack(alignment:.leading,spacing:4){
                         HStack(spacing:6) {
                             Text(s.name(i)).font(.system(size:13,weight:.medium)).lineLimit(1).truncationMode(.middle)
-                            if let w=n.warning {Text(w).font(.caption2).foregroundStyle(.orange).lineLimit(1)}
+                            if let w=s.coverageWarning(i){Text(w).font(.caption2).foregroundStyle(s.coverageKind(i).tint).lineLimit(1).help(s.coverageKind(i).reason)}
                         }
                         Text(s.path(i)).font(.system(size:11)).foregroundStyle(muted).lineLimit(1).truncationMode(.middle)
                     }
@@ -60,11 +60,11 @@ struct ClassicStorageRow: View {
                         Text(signedSize(delta)).font(.caption.monospacedDigit()).foregroundStyle(delta>0 ? amber:mint).help("Mac history change for this path")
                     }
                     VStack(alignment:.trailing,spacing:4){
-                        Text(n.dir ? (Int(n.end)-i==2 ? "1 item":countText(Int(n.end)-i-1)+" items"):n.category).lineLimit(1)
+                        Text(n.dir ? (s.itemCount(i)):n.category).lineLimit(1)
                         if n.modified>0 {Text(Date(timeIntervalSince1970:Double(n.modified)),format:.dateTime.day().month(.abbreviated).year())}
                     }.foregroundStyle(muted).font(.caption).frame(width:114,alignment:.trailing)
                     VStack(alignment:.trailing,spacing:6){
-                        Text(n.issue != 0 && n.bytes==0 ? "Unknown":size(n.bytes)).font(.system(size:13,weight:.semibold,design:.rounded)).monospacedDigit()
+                        Text(s.measuredSize(i)).font(.system(size:13,weight:.semibold,design:.rounded)).monospacedDigit()
                         Meter(ratio:Double(n.bytes)/Double(max(base,1)),color:n.dir ? accent:sea)
                     }.frame(width:94)
                 }.contentShape(Rectangle())
@@ -115,12 +115,12 @@ struct StorageRow:View {
                     VStack(alignment:.leading,spacing:3){
                         Text(s.name(i)).font(.system(size:14,weight:.medium)).lineLimit(1).truncationMode(.middle)
                         Text(path).font(.system(size:12)).foregroundStyle(muted).lineLimit(1).truncationMode(.middle)
-                        if let warning=n.warning {Text(warning).font(.caption).foregroundStyle(amber).lineLimit(1)}
+                        if let warning=s.coverageWarning(i){Text(warning).font(.caption).foregroundStyle(s.coverageKind(i).tint).lineLimit(1).help(s.coverageKind(i).reason)}
                         else if let delta=m.deltaForPath(path),delta != 0 {Text("Change  "+signedSize(delta)).font(.caption).foregroundStyle(delta>0 ? amber:mint)}
                     }.frame(maxWidth:.infinity,alignment:.leading)
                     VStack(alignment:.trailing,spacing:3){
-                        Text(n.issue != 0 && n.bytes==0 ? "Unknown":size(n.bytes)).font(.system(size:13,weight:.semibold)).monospacedDigit()
-                        if n.dir {Text(Int(n.end)-i==2 ? "1 item":countText(Int(n.end)-i-1)+" items").font(.caption).foregroundStyle(muted)}
+                        Text(s.measuredSize(i)).font(.system(size:13,weight:.semibold)).monospacedDigit()
+                        if n.dir {Text(s.itemCount(i)).font(.caption).foregroundStyle(muted)}
                         else if n.modified>0 {Text(Date(timeIntervalSince1970:Double(n.modified)),format:.dateTime.month(.abbreviated).day().year()).font(.caption).foregroundStyle(muted)}
                         Meter(ratio:Double(n.bytes)/Double(max(base,1)),color:n.dir ? accent:sea)
                     }.frame(width:87)
@@ -194,7 +194,7 @@ struct Overview:View {
             HStack(spacing:12){
                 metric("Scanned files",size(s.nodes[0].bytes),countText(s.files)+" files",.folder)
                 metric("Cache & temp",size(s.categories[1].bytes+s.categories[2].bytes+s.categories[3].bytes),"Includes logs • review first",.temp)
-                metric("Read errors",countText(s.issues),countText(s.clouds)+" cloud placeholders",.gaps)
+                metric("To review",countText(s.coverage.attention),countText(s.clouds)+" online only",.gaps)
             }
             if let c=m.change {Text("Scanned size since last Mac scan   "+(c>0 ? "+":c<0 ? "−":"")+size(abs(c))+"   •   Access changes can affect this number.").font(.caption).foregroundStyle(muted)}
             if s.nodes[0].issue != 0 {Label(s.nodes[0].warning ?? "Cannot open folder",systemImage:"exclamationmark.triangle").foregroundStyle(.orange)}
@@ -318,21 +318,13 @@ struct BrowserPane:View {
     }
     var body:some View {
         VStack(alignment:.leading,spacing:15){
-            Text(description).foregroundStyle(muted).fixedSize(horizontal:false,vertical:true)
+            if r.page != .gaps {Text(description).foregroundStyle(muted).fixedSize(horizontal:false,vertical:true)}
 
             if r.page == .types && r.kind==nil { CategoryRows(m:m,s:s) }
             else {
                 if m.classic || !m.categoriesOpen {ScrollView(.horizontal){RelatedTools(m:m)}}
                 if r.page == .dev {DeveloperPanel(m:m)}
-                if r.page == .gaps {
-                    HStack{
-                        Button("Errors & mounts (\(countText(s.issues+s.mounts)))"){filter{$0.placeholders=false}}.disabled(!r.placeholders)
-                        Button("Cloud (\(countText(s.clouds)))"){filter{$0.placeholders=true}}.disabled(r.placeholders)
-                        Spacer()
-                        Text(countText(s.links)+" links").foregroundStyle(muted)
-                        Button("Access settings"){m.permissions()}
-                    }
-                }
+                if r.page == .gaps {CoverageDashboard(m:m,s:s)}
                 if r.page == .ideas {
                     let focus=(s.locations[.temp] ?? []).filter{s.nodes[$0].bytes>=100_000_000}.sorted{s.nodes[$0].bytes>s.nodes[$1].bytes}
                     if !focus.isEmpty {
@@ -348,7 +340,7 @@ struct BrowserPane:View {
                     let id=r.folder
                     HStack(spacing:8) {
                         if id>0 {Button{m.open(Int(s.nodes[id].parent))}label:{Label("Up",systemImage:"arrow.up")}}
-                        Text(size(s.nodes[id].bytes)).bold().monospacedDigit()
+                        Text(s.measuredSize(id)).bold().monospacedDigit()
                         Spacer()
                         Button("Folder details"){m.selected=id}
                         Menu("Actions"){
@@ -378,9 +370,9 @@ struct BrowserPane:View {
                     if m.selectionRows.isEmpty {
                         VStack(spacing:10){
                             StudioArt(hub:r.page.hub,edge:96)
-                            Text(m.onlyChecked ? "No selected items here":"No matches in "+r.page.rawValue).font(.headline)
-                            Text("Reset the filters, try a wider scan or check coverage.").foregroundStyle(muted)
-                            Button("Scan coverage"){m.go(.gaps)}
+                            Text(m.onlyChecked ? "No selected items here":r.page == .gaps ? "No matching entries":"No matches in "+r.page.rawValue).font(.headline)
+                            Text(r.page == .gaps ? "Select another category or reset the filters.":"Reset the filters, try a wider scan or check coverage.").foregroundStyle(muted)
+                            if r.page != .gaps {Button("Scan coverage"){m.go(.gaps)}}
                         }.frame(maxWidth:.infinity).padding(22)
                     } else {
                         LazyVStack(spacing:0) {
@@ -443,9 +435,9 @@ struct Inspector:View {
                 }
             }.panel(12)
             line("Category",n.category)
-            line("On disk",n.issue != 0 && n.bytes==0 ? "Unknown":size(n.bytes))
-            line("Logical size",size(n.logical))
-            line("Owner",m.username(n.uid))
+            line(n.partial ? "Measured on disk":"On disk",s.measuredSize(i))
+            line("Logical size",n.issue != 0 || n.cloud || n.mount ? "Unavailable":size(n.logical))
+            line("Owner",n.ino==0 && n.issue != 0 ? "Unavailable":m.username(n.uid))
             line("File identity","Device "+String(s.device)+"  ·  Inode "+String(n.ino))
             if let delta=m.deltaForPath(s.path(i)){line("Mac history",signedSize(delta))}
             if let f=m.watch.folders.first(where:{s.path(i)==$0.path || s.path(i).hasPrefix($0.path+"/")}) {
@@ -454,7 +446,7 @@ struct Inspector:View {
                 Button("Show process evidence"){m.selected=nil;m.watch.filter="All";m.watch.expanded=f.id;m.go(.processes)}
             }
             if n.modified>0 {line("Last modified",Date(timeIntervalSince1970:Double(n.modified)).formatted())}
-            if n.partial && n.dir {CoverageDetails(m:m,s:s,i:i)}
+            if s.coverageKind(i) != .scanned {CoverageDetails(m:m,s:s,i:i)}
             else if let w=n.warning {line("Coverage",w)}
             if m.protectedPath(s.path(i)) {ProtectionInfo(m:m,path:s.path(i))}
             Text(s.advice(i)).font(.callout).fixedSize(horizontal:false,vertical:true).frame(maxWidth:.infinity,alignment:.leading).panel(12)

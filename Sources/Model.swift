@@ -294,7 +294,7 @@ final class StateModel: ObservableObject {
             start(path=="/" ? dataRoot:path)
         }
     }
-    func start(_ path:String,then target:Page?=nil,force:Bool=false){
+    func start(_ path:String,then target:Page?=nil,force:Bool=false,recheck:Bool=false){
         guard !running,selected==nil,!batchOpen else{message="Wait for the active task or stop it first.";return}
         dismissPreview();focusRow=nil;restoreControl?.stop();restoreControl=nil;enriching=false
         let origin=req.page
@@ -316,6 +316,7 @@ final class StateModel: ObservableObject {
         visited=0;current=path
         refreshReason=""
         stageLabel=full || (slot==nil && currentIndex==nil) ? "Full scan…":"Checking changes…"
+        if recheck && !full {stageLabel="Rechecking skipped paths…"}
         scanning=true
         let c=ScanControl()
         scanControl=c
@@ -347,7 +348,7 @@ final class StateModel: ObservableObject {
         let watched=pins
         DispatchQueue.global(qos:.userInitiated).async {
             let base=full ? nil : currentIndex ?? slot?.read(c)
-            let outcome=Storage.measure(path,base:base,control:c,force:full){reason in
+            let outcome=Storage.measure(path,base:base,control:c,force:full,recheck:recheck){reason in
                 DispatchQueue.main.async {
                     guard self.scanControl===c else{return}
                     self.stageLabel="Full scan…";self.refreshReason=reason
@@ -368,7 +369,11 @@ final class StateModel: ObservableObject {
                     return
                 }
                 guard let outcome,let insights,outcome.storage.nodes[0].issue==0 else{
-                    self.message=self.refreshReason.nonempty ?? "Could not read this location. Previous results were retained. Check permissions or reconnect the drive."
+                    if let failed=outcome?.storage,failed.nodes[0].issue != 0 {
+                        self.message=failed.coverageKind(0).reason+" Previous results were kept. "+failed.technicalDetail(0)
+                    }else{
+                        self.message=self.refreshReason.nonempty ?? "Could not read this location. Previous results were retained. Check permissions or reconnect the drive."
+                    }
                     self.navigate(oldRequest,remember:false);return
                 }
                 let index=outcome.storage,report=outcome.report

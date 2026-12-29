@@ -73,7 +73,7 @@ extension Page {
         case .temp:return "Find caches, temporary work and logs"
         case .dev:return "Explore npm, Docker, Xcode and Python"
         case .bin:return "Check local Trash folders in Finder"
-        case .gaps:return "Read errors, skipped folders and placeholders"
+        case .gaps:return "Inspect scan outcomes, skipped paths and access"
         case .hidden:return "Hidden children at this scan’s root"
         case .installed:return "Application bundles under this location"
         case .shared:return "Group containers used by multiple apps"
@@ -121,7 +121,7 @@ extension StateModel{
         switch hub{
         case .home:return [Fact("Storage breakdown",.map,disk.total>0 ? String(format:"%.1f%% used",disk.ratio*100):nil,.dashboard),Fact("Project growth",.growth,recent("Projects") ?? "History",.growth,"Projects"),Fact("Files to review",.clean,count(s?.ideasCount),.ideas)]
         case .clean:return [Fact("Cache, temp & logs",.clean,totals(1,2,3),.temp),Fact("Developer files",.tools,totals(4,5,11),.dev),Fact("Codex & AI",.apps,totals(6,7),.ai),Fact("Trash bins",.files,totals(8),.bin)]
-        case .protect:return [Fact("Protected locations",.protect,count(guarded.count),.guarded),Fact("Active workspaces",.activity,watch.enabled && !legacyRunning() ? (watch.sampled == .distantPast ? "Checking" : String(watch.live.hits.count)+" in use"):"Paused",.processes),Fact("Scan coverage",.map,s.map{countText($0.issues)+" errors"},.gaps)]
+        case .protect:return [Fact("Protected locations",.protect,count(guarded.count),.guarded),Fact("Active workspaces",.activity,watch.enabled && !legacyRunning() ? (watch.sampled == .distantPast ? "Checking" : String(watch.live.hits.count)+" in use"):"Paused",.processes),Fact("Scan coverage",.map,s.map{$0.coverage.compact},.gaps)]
         case .growth:return [Fact("Project changes",.growth,recent("Projects") ?? "History",.growth,"Projects"),Fact("Application activity",.apps,recent("Apps") ?? "History",.growth,"Apps"),Fact("Temp patterns",.files,recent("Temp patterns") ?? "History",.growth,"Temp patterns"),Fact("Processes",.activity,watch.prefix+"*",.processes)]
         case .apps:return [Fact("App storage",.apps,count(s?.apps.count),.installed),Fact("Support & containers",.files,count(s?.containers.count),.containers),Fact("Shared containers",.map,count(s?.shared.count),.shared),Fact("Possible leftovers",.tools,count(analysis?.leftovers.count),.remnants)]
         case .files:return [Fact("Large files",.files,count(s?.largeCount),.big),Fact("Exact duplicates",.apps,duplicateCheck.map{countText($0.results.count)+" groups"} ?? "Compare",.copies),Fact("Editing outputs",.growth,count(analysis?.renders.count),.renders),Fact("File explorer",.tools,count(s?.files),.folder)]

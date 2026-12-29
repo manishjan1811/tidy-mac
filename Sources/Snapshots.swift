@@ -166,7 +166,7 @@ struct RecentScans:View {
                         Text(slot.time.formatted()).foregroundStyle(muted)
                     }
                     Divider()
-                    Text(size(slot.total)+" indexed   ·   "+countText(slot.count)+" entries   ·   "+countText(slot.gaps)+" read errors").monospacedDigit()
+                    Text(size(slot.total)+" indexed   ·   "+countText(slot.count)+" entries   ·   "+countText(slot.gaps)+" recorded codes").monospacedDigit()
                     if let report=slot.report {
                         Text(report.label).font(.callout.weight(.medium)).foregroundStyle(mint)
                         if let why=report.reason {Text(why).font(.caption).foregroundStyle(amber)}

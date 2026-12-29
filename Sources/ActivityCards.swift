@@ -91,7 +91,7 @@ struct ActivityCards:View {
                 capacity.frame(width:g.size.width*0.40)
                 metric("Repeat growth",readings<2 ? "Not enough data":countText(repeated)+(repeated==1 ? " path":" paths"),
                        readings==0 ? "No readings yet":readings==1 ? "One reading so far":"\(readings) readings compared",.growth){m.growth("All")}
-                metric("Last Mac scan",last.map{countText($0.errors)+($0.errors==1 ? " gap":" gaps")} ?? "No scan",
+                metric("Last Mac scan",last.map{countText($0.errors)+($0.errors==1 ? " code":" codes")} ?? "No scan",
                        last?.date.formatted(date:.abbreviated,time:.shortened) ?? "Measure to begin",.activity){m.go(.monitor)}
             }.frame(width:g.size.width,height:g.size.height)
         }.frame(height:compact ? 186:211)

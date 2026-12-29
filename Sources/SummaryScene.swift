@@ -134,7 +134,7 @@ struct SummaryScene:View {
             let amount=(1...8).reduce(s.categories[11].bytes){$0+s.categories[$1].bytes}
             return size(amount)+" across cleanup categories"
         case .apps:return s.apps.count==1 ? "1 application found":countText(s.apps.count)+" applications found"
-        case .protect:return s.issues==0 ? "No read errors in this scan":"Some locations couldn’t be read"
+        case .protect:return s.coverage.attention>0 ? s.coverage.compact : s.coverage.skipped>0 ? "Some locations were skipped":"All indexed entries were read"
         case .files:return s.files==1 ? "1 file in this location":countText(s.files)+" files in this location"
         case .growth:return m.comparison.samples.count>1 ? m.growthAmount+" net change on Mac data":"Track growth across Mac data scans"
         case .map:return size(s.nodes[0].bytes)+" mapped on disk"
@@ -211,8 +211,8 @@ struct SummaryScene:View {
             else if m.savingIndex {Text("Saving…")}
             else if m.enriching {Text("Analysing…")}
             Button{m.go(.gaps)}label:{
-                Label(s.issues>0 ? "\(countText(s.issues)) read errors":"Coverage",systemImage:s.issues>0 ? "exclamationmark.triangle.fill":"list.bullet")
-            }.foregroundStyle(s.issues>0 ? amber:.white).buttonStyle(.plain)
+                Label(s.coverage.compact,systemImage:s.coverage.attention>0 ? "exclamationmark.triangle.fill":"list.bullet")
+            }.foregroundStyle(s.coverage.attention>0 ? amber:.white).buttonStyle(.plain)
         }.font(.system(size:13,weight:.medium)).foregroundStyle(muted).lineLimit(1)
     }
     var primary:some View {

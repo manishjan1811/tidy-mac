@@ -192,7 +192,7 @@ struct ScanStage:View {
             case .files:return result.files==1 ? "1 file":countText(result.files)+" files"
             case .apps:return result.apps==1 ? "1 app":countText(result.apps)+" apps"
             case .clean:return size(result.caches)
-            case .protect:return result.issues==1 ? "1 read error":countText(result.issues)+" read errors"
+            case .protect:return countText(result.issues)+" to review"
             default:break
             }
         }

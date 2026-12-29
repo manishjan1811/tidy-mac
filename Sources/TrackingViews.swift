@@ -108,7 +108,7 @@ struct GrowthView:View {
                 metric("Free space change",start.id==end.id ? "Baseline":signedSize(end.free-start.free))
                 metric("Grew 2+ times",String(m.comparison.lines.filter{$0.hits>=2}.count)+" paths")
             }
-            if start.errors != end.errors {Label("Read errors changed from \(start.errors) to \(end.errors). Coverage can affect the comparison.",systemImage:"exclamationmark.triangle").foregroundStyle(.orange).font(.caption)}
+            if start.errors != end.errors {Label("Recorded scanner codes changed from \(start.errors) to \(end.errors). Coverage can affect the comparison.",systemImage:"exclamationmark.triangle").foregroundStyle(.orange).font(.caption)}
         }.panel(20)
     }
     func row(_ line:GrowthLine)->some View {
@@ -266,7 +266,7 @@ struct MonitorView:View {
                         Text(sample.date.formatted());Spacer()
                         Text(size(sample.total)+" scanned").monospacedDigit()
                         Text(size(sample.free)+" free").frame(width:120,alignment:.trailing)
-                        Text("\(sample.errors) errors").frame(width:100,alignment:.trailing).foregroundStyle(muted)
+                        Text("\(sample.errors) codes").frame(width:100,alignment:.trailing).foregroundStyle(muted)
                     }.font(.callout)
                 }
             }.panel()

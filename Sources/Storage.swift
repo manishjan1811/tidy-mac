@@ -124,6 +124,8 @@ struct Request: Hashable {
     var sort=SortOrder.disk
     var minimum:Int64=0
     var placeholders=false
+    var coverageFilter:CoverageKind?=nil
+    var coverageSorted=false
     var summary=false
     var fileGroup="All"
     var ageDays=0
@@ -133,7 +135,7 @@ struct ScanMetrics {
     let files,apps,issues:Int
     let caches:Int64
     init(_ s:Storage) {
-        files=s.files;apps=s.apps.count;issues=s.issues
+        files=s.files;apps=s.apps.count;issues=s.coverage.attention
         caches=s.categories[1].bytes+s.categories[2].bytes+s.categories[3].bytes
     }
 }
@@ -167,6 +169,9 @@ final class Storage: @unchecked Sendable {
     let device:dev_t
     var categories = [Totals](repeating:Totals(),count:groups.count)
     var owners = [UInt32:Totals]()
+    var coverage=CoverageCounts()
+    var exceptions=[Int:CoverageKind]()
+    let groupIDs=Storage.memberships()
     var issues=0, clouds=0, mounts=0, links=0, files=0
     var homes=[Int](), top=[Int](), highlights=[Int]()
     var locations=[Page:[Int]]()
@@ -207,6 +212,13 @@ final class Storage: @unchecked Sendable {
                 if cache==nil && i%131072==0 {control.progress?(false,i,nodes.count)}
             }
             let n=nodes[i], k=Int(n.kind)
+            if n.issue != 0 || n.mount {
+                let kind=classifyException(i)
+                exceptions[i]=kind
+                coverage.add(kind)
+            } else {
+                coverage.add(n.cloud ? .cloud:n.linked ? .link:n.partial ? .partial:.scanned,cloudOnly:n.unreadable==0)
+            }
             if n.dir && i>=providerEnd && ((i==0 && startsInCloud) || st_matches(raw,UInt32(i),"CloudStorage") || st_matches(raw,UInt32(i),"Mobile Documents")) {
                 let p=path(i)
                 if (i==0 && startsInCloud) || p.hasSuffix("/Library/Mobile Documents") || p.hasSuffix("/Library/CloudStorage") {
@@ -274,7 +286,7 @@ final class Storage: @unchecked Sendable {
     }
     func advice(_ i:Int)->String {
         let n=nodes[i]
-        if n.issue != 0 {return "Access was incomplete. Check permissions, then scan again."}
+        if n.issue != 0 || n.mount || n.cloud || n.linked {return coverageKind(i).reason}
         if n.cloud {return "Cloud-only content was skipped. Manage local copies in Finder."}
         if n.linked || n.mount {return "This reference was skipped to avoid counting its destination twice."}
         if n.hard {return "Multiple names point to one file. Removing one may free no space."}
@@ -315,7 +327,14 @@ final class Storage: @unchecked Sendable {
             out=focus
         } else if r.page == .users && r.owner==nil {out=homes}
         else if r.page == .gaps {
-            for i in nodes.indices where (r.placeholders ? nodes[i].cloud : nodes[i].issue != 0 || nodes[i].mount) {out.append(i)}
+            let category:CoverageKind?=r.placeholders ? .cloud:r.coverageFilter
+            let first=r.folder==0 ? 0:r.folder+1
+            for i in first..<Int(nodes[r.folder].end) {
+                if i%32768==0 && control.cancelled {return []}
+                if let category {
+                    if coverageKind(i)==category {out.append(i)}
+                }else if nodes[i].issue != 0 || nodes[i].mount {out.append(i)}
+            }
         } else if r.page == .folder && r.search.isEmpty || rootFocus {
             var j=r.folder+1
             while j<Int(nodes[r.folder].end){out.append(j);j=Int(nodes[j].end)}
@@ -357,6 +376,10 @@ final class Storage: @unchecked Sendable {
             }
         }
         if control.cancelled {return []}
+        if r.page == .gaps && r.coverageFilter != nil && r.sort == .disk && !r.coverageSorted {
+            if r.reverse {out.reverse()}
+            return out
+        }
         out.sort{a,b in
             let x=nodes[a],y=nodes[b]
             switch r.sort {
@@ -526,24 +549,5 @@ extension Storage {
         }
         if nodes[0].project != 0 {return "This scan is inside a project. Review this item in Finder."}
         return nil
-    }
-}
-
-// Read only the flat node flags already in memory. No file or cloud access.
-extension Storage {
-    func coverageNote(_ i:Int)->String {
-        var errors=0,online=0,mounted=0
-        for k in i..<Int(nodes[i].end) {
-            if k%32768==0 && Task.isCancelled {return ""}
-            let node=nodes[k]
-            if node.issue != 0 {errors+=1}
-            if node.cloud {online+=1}
-            if node.mount {mounted+=1}
-        }
-        var reasons=[String]()
-        if online>0 {reasons.append("\(online.formatted()) online-only")}
-        if errors>0 {reasons.append("\(errors.formatted()) read "+(errors==1 ? "error":"errors"))}
-        if mounted>0 {reasons.append("\(mounted.formatted()) separate "+(mounted==1 ? "volume":"volumes"))}
-        return reasons.isEmpty ? "Some nested items could not be counted.":reasons.joined(separator:" · ")
     }
 }

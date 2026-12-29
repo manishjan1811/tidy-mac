@@ -1,4 +1,33 @@
-# Tidy 7.1 • Design 02
+# Tidy 7.2 • Design 02
+
+## Scan coverage · Classification and review
+
+Open **Protection → Scan coverage** or search **Scan coverage** in All tools. The access indicator checks current readability of protected folders. It cannot read the macOS Full Disk Access switch directly. Use **Recheck access** for a fresh probe, or **Permissions…** for folder checks and the System Settings shortcut. The time beside the scope belongs to the saved scan, so earlier gaps can remain visible after changing permissions.
+
+Select any category to see its entries. Use **All categories** to return. The default exceptions list includes unreadable entries and volume boundaries. Category counts describe indexed entries, including the scan root. Children of unreadable directories cannot be counted. Directory and file sizes overlap and cannot be added together to calculate recoverable space.
+
+| Outcome | Meaning and next step |
+|---|---|
+| Scanned | Metadata was indexed. No judgement about deletion safety is implied. |
+| System protected | The entry had an access denial and a matched system or service directory with restrictive permission bits. Leave the directory in place. |
+| Restricted | The owner or macOS prevented access. The available evidence cannot identify a specific user action. |
+| Check permissions | Review access in a user location. Compare Finder sharing and permissions with Tidy’s current probe before changing anything. |
+| Online only | A cloud placeholder. Tidy never downloads content to calculate coverage. |
+| Virtual location | A virtual mount confirmed by the local mount table. A directory called home alone is insufficient evidence. |
+| Separate volume | Outside the selected volume. Use the scan location menu to inspect it separately. |
+| Changed during scan | Missing, replaced or stale entry. Retry when activity settles. |
+| Scan issue | Unclassified read failure. Check the raw errno in Technical details. |
+| Partial coverage | A parent contains skipped descendants. Review the measured subtotal and per-category counts in the inspector. |
+| Symbolic link | Tidy lists the link without following it. |
+
+**To review** counts permission checks, changed paths and scan issues. The dashboard keeps known system restrictions, ambiguous denials, partial parents, placeholders, links and other mounts visible separately. **How to read these results** provides the recorded raw count. Historical readings retain their original codes so comparison history is not rewritten.
+
+The scanner retries selected transient metadata and directory operations once, without automatic retries for permission denials. It never accepts a replacement inode as the original directory. **Retry unreadable** adds unresolved paths to normal journal reconciliation, even without a file-change event. It skips confirmed system and virtual locations. Other file changes are reconciled in the same operation. When incremental scans are disabled or the change journal cannot be reused, a full scan may be necessary. Use a full scan after a major permission change. Cancelling retains the last completed result.
+
+**Folder details** includes the technical reason and a local breakdown of skipped descendants. Click a category to inspect matching entries within that folder. A folder with only online-only gaps needs no further permission to identify its placeholders. A dash with **Not counted** means the contents are unknown, while an accessible empty folder can genuinely show zero.
+
+Run ./coverage-check.sh to validate the current user’s saved Mac index read-only. This optional test prints aggregate counts and uses no file contents. The regular test suite and the coverage scene fixture use generated data.
+
 
 ## Launch and manual review
 
@@ -52,7 +81,7 @@ Pause waits at worker checkpoints. Resume continues that job. Stop asks whether 
 
 Use ./assemble-release.sh after checking out this branch to reconstruct the signed Tidy.zip from the Release directory. The script verifies SHA-256 before writing the final archive. The larger file is stored in parts to stay within Git hosting limits. The editable Blender source and Art/Motion.zip are sufficient for a fresh local build using ./build.sh. See [Phase 4 checks](Phase-4.md) for the measurement method.
 
-### Restore 7.0.1
+### Restore 7.1
 
 Finish active work, then run `./rollback.sh` in this folder. It checks the tagged ZIP checksum and signature, requests a normal quit of the installed Tidy, switches a clean checkout to the baseline tag and reopens the prior app. Uncommitted changes stop the rollback. The Phase 1 branch remains available. Saved scans live outside the checkout. macOS may prompt again for permissions after changing builds. Run `./rollback.sh --check` for verification without switching versions. To use only the earlier visual layout, switch Appearance instead.
 

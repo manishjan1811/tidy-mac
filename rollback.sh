@@ -2,19 +2,22 @@
 # Restore the exact, previously signed build offline. Run from a clean checkout.
 set -euo pipefail
 cd "$(dirname "$0")"
-tag=tidy-7.0.1
+tag=tidy-7.1
 target="$HOME/Applications/Tidy.app"
 test -z "$(git status --porcelain --untracked-files=normal)" || { echo "Commit or stash your local changes first."; exit 1; }
 test ! -L "$target"
 test ! -L Tidy.app
 dir=$(mktemp -d "${TMPDIR:-/tmp}/tidy-restore.XXXXXXXX")
 trap 'rm -rf -- "$dir"' EXIT
-git show "$tag:Tidy.zip" > "$dir/release.zip"
-echo "83dbd6c01b6fe7c792a3ad9491a92193ba837e33d1bcc1a160bbedd636a7dd9e  $dir/release.zip" | shasum -a 256 -c -
+git ls-tree -r --name-only "$tag" -- Release | LC_ALL=C sort > "$dir/files"
+while IFS= read -r piece; do
+  case "$piece" in Release/Tidy.zip.part-[0-9][0-9]) git show "$tag:$piece" >> "$dir/release.zip" ;; esac
+done < "$dir/files"
+echo "6f027b1323e2f092b428744c22b5c00107c9eb3bcc5adf43f252d8fd59789965  $dir/release.zip" | shasum -a 256 -c -
 ditto -x -k "$dir/release.zip" "$dir"
 codesign --verify --deep --strict "$dir/Tidy.app"
-test "$(plutil -extract CFBundleVersion raw "$dir/Tidy.app/Contents/Info.plist")" = 701
-if [[ "${1:-}" == "--check" ]]; then echo "Verified Tidy 7.0.1. No changes."; exit 0; fi
+test "$(plutil -extract CFBundleVersion raw "$dir/Tidy.app/Contents/Info.plist")" = 710
+if [[ "${1:-}" == "--check" ]]; then echo "Verified Tidy 7.1. No changes."; exit 0; fi
 [[ $# == 0 ]] || exit 2
 for app in "$target" "$PWD/Tidy.app"; do
   if [[ -e "$app" ]]; then test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = local.manish.Tidy; fi
@@ -46,9 +49,12 @@ restore() {
       mv "$backup/$pair.app" "$location"
     fi
   done
+  if [[ -f "$backup/current.zip" ]]; then mv "$backup/current.zip" Tidy.zip; fi
   git switch "$previous" || git switch --detach "$previous"
 }
 trap restore ERR
+if [[ -e Tidy.zip ]]; then mv Tidy.zip "$backup/current.zip"; fi
+cp "$dir/release.zip" Tidy.zip
 if [[ -d "$target" ]]; then mv "$target" "$backup/installed.app"; fi
 if [[ -d Tidy.app ]]; then mv Tidy.app "$backup/project.app"; fi
 ditto --norsrc "$dir/Tidy.app" "$target"
@@ -59,5 +65,6 @@ sleep 3
 ps -axo comm | grep -Fx "$target/Contents/MacOS/Tidy" >/dev/null
 trap - ERR
 for item in "$backup/"*.app; do if [[ -d "$item" ]]; then /usr/bin/trash "$item"; fi; done
+if [[ -f "$backup/current.zip" ]]; then /usr/bin/trash "$backup/current.zip"; fi
 rmdir "$backup"
-echo "Tidy 7.0.1 restored. Your later commits remain on $previous."
+echo "Tidy 7.1 restored. Your later commits remain on $previous."

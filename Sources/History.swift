@@ -38,7 +38,7 @@ struct Journal {
         let cmp=Comparison(samples.filter{$0.date>=first},days:7)
         var text="Tidy  /  Week \(week), \(year)\n"
         text+="From \(cmp.samples.first!.date.formatted()) to \(sample.date.formatted()) • \(cmp.samples.count) readings\n"
-        text+="Visible files   \(size(sample.total))     Free   \(size(sample.free))     Read errors   \(sample.errors)\n"
+        text+="Visible files   \(size(sample.total))     Free   \(size(sample.free))     Recorded scanner codes   \(sample.errors)\n"
         text+="Measured folder changes. Nested paths overlap. A change in access or cloud residency can affect totals.\n"
         if cmp.samples.count<2 {text+="Baseline only. Another measurement is needed to calculate growth.\n"}
         for group in ["Pinned","Projects","Apps","Codex","Temp","Temp patterns","Editing","Developer","Folders"] {

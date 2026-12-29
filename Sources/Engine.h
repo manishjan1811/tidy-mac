@@ -30,9 +30,18 @@ enum {ST_UNAVAILABLE=1, ST_RESET, ST_GAP, ST_OVERFLOW, ST_TIMEOUT, ST_NOBASE, ST
 bool st_fence(const char *root,STFence *fence);
 int st_changes(const char *root,const STFence *prior,STFence *next,STChange handler,void *ctx);
 STIndex *st_refresh(STIndex *old,const char *path,STProgress callback,void *context,STUpdate *stats);
+STIndex *st_recheck(STIndex *,const char *,STProgress,void *,STUpdate *,const uint32_t *,uint32_t);
 bool st_tracked(STIndex *s);
 bool st_save_patch(STIndex *,const char *base,const char *output,const char *root,int64_t stamp);
 STIndex *st_load_patch(const char *base,const char *input,const char *root,int64_t *stamp);
 
 // Restore XOR-predicted rows of a tightly packed RGBA8 Metal texture.
 void tidy_restore_rgba(void *pixels, uint32_t side);
+
+// These are runtime properties. No change to the on-disk STNode stride.
+bool st_is_virtual(const STIndex *,const char *);
+uint32_t st_retries(const STIndex *);
+uint32_t st_recovered(const STIndex *);
+#ifdef ST_TEST
+void st_test_open_error(const char *,int,int);
+#endif

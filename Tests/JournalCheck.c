@@ -5,12 +5,14 @@
 #include <stdlib.h>
 #include <fcntl.h>
 #include <assert.h>
+#include <errno.h>
 #include <stdio.h>
 #include <sys/stat.h>
 #include <sys/time.h>
 #include <limits.h>
 #include <CoreServices/CoreServices.h>
 extern STIndex *st_test_merge(STIndex*,const char*,STProgress,void*,STUpdate*,const char*,size_t);
+extern STIndex *st_test_recheck(STIndex *,const char *,STUpdate *,const uint32_t *,uint32_t);
 static char root[PATH_MAX];
 static bool cancel(void *ctx,uint32_t i,const char *p){return false;}
 static void write_sample(const char *name,int n){
@@ -39,6 +41,30 @@ int main(int argc,char**argv){
     assert(getcwd(root,sizeof root));
     assert(!mkdir("scope",0700));assert(!chdir("scope"));assert(getcwd(root,sizeof root));
     printf("Journal scope: %s\n",root);
+    assert(!mkdir("retry-test",0700));
+    st_test_open_error("retry-test",EAGAIN,1);
+    STIndex *probe=st_scan(root,NULL,NULL);
+    assert(probe && st_count(probe)==2 && st_retries(probe)==1 && st_recovered(probe)==1 && st_nodes(probe)[1].issue==0);
+    st_free(probe);
+    st_test_open_error("retry-test",EINTR,2);
+    probe=st_scan(root,NULL,NULL);
+    assert(probe && st_retries(probe)==1 && st_recovered(probe)==0 && st_nodes(probe)[1].issue==EINTR);
+    st_free(probe);
+    mkdir("unrelated",0700);write_sample("unrelated/sample",1);
+    st_test_open_error("retry-test",EACCES,1);
+    probe=st_scan(root,NULL,NULL);
+    uint32_t id=1;
+    while(id<st_count(probe) && strcmp(st_name(probe,id),"retry-test"))id++;
+    assert(probe && id<st_count(probe) && st_retries(probe)==0 && st_nodes(probe)[id].issue==EACCES && (st_nodes(probe)[0].flags&ST_PART));
+    st_test_open_error(NULL,0,0);
+    STUpdate checkStats;
+    STIndex *retry=st_test_recheck(probe,root,&checkStats,&id,1);
+    assert(retry && checkStats.reused>=2 && !(st_nodes(retry)[0].flags&ST_PART) && st_nodes(probe)[id].issue==EACCES);
+    st_free(retry);st_free(probe);
+    assert(!unlink("unrelated/sample") && !rmdir("unrelated"));
+    puts("PASS • explicit no-event retry, unaffected branch reused, original index untouched");
+    assert(!rmdir("retry-test"));
+    puts("PASS • bounded retry, recovery, no permission retries, partial propagation");
     mkdir("unchanged",0700);mkdir("edited",0700);mkdir("left",0700);mkdir("right",0700);
     mkdir("edited/static",0700);
     for(int i=0;i<100;i++){

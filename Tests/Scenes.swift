@@ -316,6 +316,77 @@ private final class MotionWindow:NSWindow {
             print("ROUTE",page.rawValue,m.rows.count)
         }
         let chosen=Set(CommandLine.arguments.dropFirst())
+        if chosen.contains("coverage") {
+            let initial=m.classic
+            defer {m.classic=initial}
+            let location=base.appendingPathComponent("Coverage Demo")
+            for path in ["Camera/Online","Camera/Local","Work/Changed","Work/Failed","Work/Restricted","Volume","Skipped"]{
+                try fm.createDirectory(at:location.appendingPathComponent(path),withIntermediateDirectories:true)
+            }
+            let scan=Storage(location.path,ScanControl())!
+            func id(_ name:String)->Int {scan.nodes.indices.first{scan.name($0)==name}!}
+            // Only the disposable test index is modified. Load the snapshot anew
+            // so the real classification pipeline builds all category totals.
+            let nodes=UnsafeMutablePointer(mutating:scan.nodes.baseAddress!)
+            for name in ["Camera","Online","Work","Changed","Failed","Restricted","Volume","Skipped"] {
+                nodes[id(name)].flags |= UInt8(ST_PART)
+                if name != "Camera" && name != "Online" {nodes[id(name)].unreadable=1}
+            }
+            nodes[0].flags |= UInt8(ST_PART);nodes[0].unreadable=1
+            nodes[id("Online")].flags |= UInt8(ST_CLOUD)
+            nodes[id("Changed")].issue=UInt16(ESTALE)
+            nodes[id("Failed")].issue=UInt16(EIO)
+            nodes[id("Restricted")].issue=UInt16(EACCES)
+            nodes[id("Volume")].flags |= UInt8(ST_MOUNT)
+            nodes[id("Skipped")].issue=UInt16(EPERM)
+            let saved=storageBase.appendingPathComponent("coverage-demo.gz")
+            precondition(scan.writeSnapshot(saved,at:Date()))
+            let index=Storage(location.path,ScanControl(),cache:saved)!
+            let stats=index.coverage
+            precondition(stats.total==index.count && stats[.cloud]==1 && stats.cloudParents==1)
+            precondition(stats[.restricted]==2 && stats[.failure]==1 && stats[.changed]==1 && stats[.volume]==1)
+            precondition(index.coverageWarning(id("Camera"))=="Online-only items inside")
+            precondition(index.itemCount(id("Restricted"))=="Not counted" && index.measuredSize(id("Failed"))=="—")
+            precondition(index.technicalDetail(id("Changed")).contains("ESTALE"))
+            let cloudScope=index.coverageCounts(id("Camera"),includeRoot:false)
+            precondition(cloudScope[.scanned]==1 && cloudScope[.cloud]==1 && cloudScope.direct==0)
+            m.storage=index;m.disk=Drive(index.root,"Coverage Demo");m.analysis=Insights(index);m.lastScan=index.date
+            m.accessStatus.disk = .readable;m.classic=false;m.refreshSummary=nil;m.inspectorOpen=true
+            func settle(){
+                let deadline=Date().addingTimeInterval(10)
+                while (m.busy || m.running) && Date()<deadline {RunLoop.current.run(until:Date().addingTimeInterval(0.025))}
+                precondition(!m.busy && !m.running)
+            }
+            m.go(.gaps);settle()
+            precondition(m.rows.count==stats.direct)
+            try capture("coverage-overview")
+            for kind in CoverageKind.allCases {
+                m.navigate(Request(page:.gaps,coverageFilter:kind));settle()
+                precondition(m.rows.count==stats[kind])
+                if kind == .restricted {
+                    m.focusRow=id("Restricted")
+                    try capture("coverage-restricted")
+                }
+                m.back();settle()
+                precondition(m.req.page == .gaps && m.req.coverageFilter==nil)
+            }
+            m.navigate(Request(page:.gaps,folder:id("Work"),search:"Changed",coverageFilter:.changed))
+            settle()
+            precondition(m.rows==[id("Changed")])
+            m.navigate(Request(page:.gaps,folder:id("Camera"),coverageFilter:.cloud));settle()
+            precondition(m.rows==[id("Online")])
+            m.focusRow=m.rows.first
+            try capture("coverage-scoped")
+            m.go(.folder);settle();m.focusRow=id("Camera")
+            try capture("coverage-inspector")
+            m.classic=true;m.go(.gaps);settle()
+            try capture("coverage-classic")
+            m.classic=false
+            m.start(index.root,recheck:true);settle()
+            precondition(m.storage?.issues==0 && m.req.page == .gaps)
+            print("PASS • saved coverage partitions, technical reason, inaccessible size, scoped filtering, all categories, both designs and recovery")
+            return
+        }
         if chosen.contains("phase2") {
             func idle(){
                 let deadline=Date().addingTimeInterval(18)
@@ -389,7 +460,8 @@ private final class MotionWindow:NSWindow {
             flags[parent].flags |= UInt8(ST_PART)
             flags[nested].flags |= UInt8(ST_PART | ST_CLOUD)
             flags[file].issue=UInt16(EACCES)
-            precondition(scan.coverageNote(parent)=="1 online-only · 1 read error")
+            let partialStats=scan.coverageCounts(parent,includeRoot:false)
+            precondition(partialStats[.cloud]==1 && partialStats.direct==1)
             precondition(m.blocked(scan,parent) != nil)
             m.focusRow=parent
             try capture("partial-explained")

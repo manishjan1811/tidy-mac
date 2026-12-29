@@ -73,7 +73,7 @@ enum ToolCatalog {
         case .users:return countText(s.homes.count)+" homes"
         case .folder:return countText(s.files)+" files"
         case .hidden:return countText(s.hiddenRoots.count)+" items"
-        case .gaps:return countText(s.issues)+" gaps"
+        case .gaps:return s.coverage.compact
         case .map,.types,.dashboard:return size(s.nodes[0].bytes)
         default:return nil
         }
@@ -97,9 +97,9 @@ struct ToolsView:View {
                             Button {m.go(.recent)}label:{
                                 Text((s.restored ? "Saved  ·  ":"Scanned  ·  ")+time.formatted(date:.abbreviated,time:.shortened))
                             }.buttonStyle(.plain).foregroundStyle(muted).help(m.scanNote)
-                            if s.issues>0 {
+                            if s.coverage.direct>0 {
                                 Button {m.go(.gaps)}label:{
-                                    Label(countText(s.issues)+(s.issues==1 ? " gap":" gaps"),systemImage:"exclamationmark.triangle")
+                                    Label(s.coverage.compact,systemImage:"shield.lefthalf.filled")
                                 }.buttonStyle(.plain).foregroundStyle(amber).help("See skipped locations and read errors")
                             }
                         }.font(.system(size:14)).fixedSize(horizontal:false,vertical:true)

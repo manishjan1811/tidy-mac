@@ -14,6 +14,14 @@ import Darwin
             if old {try fm.setAttributes([.modificationDate:Date(timeIntervalSinceNow:-Double(month*2))],ofItemAtPath:url.path)}
             return url
         }
+        func kind(_ e:Int32,_ system:Bool=false,_ user:Bool=false,_ virtual:Bool=false)->CoverageKind{
+            CoverageKind.classify(code:e,virtual:virtual,mount:false,cloud:false,link:false,partial:true,systemEvidence:system,userScope:user)
+        }
+        precondition(kind(EACCES,true) == .system && kind(EACCES) == .restricted)
+        precondition(kind(EACCES,false,true) == .access && kind(EPERM) == .restricted)
+        precondition(kind(ESTALE,false,false,true) == .virtual && kind(ESTALE) == .changed)
+        precondition(kind(ENOENT) == .changed && kind(EIO) == .failure && kind(0) == .partial)
+        print("PASS • ownership, access scope, virtual mount, identity change and unknown failure")
         let f=try file("Caches/app/old.bin",1_750_000)
         let active=try file("Caches/current.log",1000,old:false)
         let session=try file(".codex/sessions/test.jsonl",4200)
@@ -59,6 +67,11 @@ import Darwin
         }
         let large=s.query(Request(page:.folder,search:"bin",sort:.name,minimum:1_600_000),c)
         precondition(large==[i])
+        precondition(s.coverage.total==s.count)
+        for filter in CoverageKind.allCases {
+            let ids=s.query(Request(page:.gaps,coverageFilter:filter),ScanControl())
+            precondition(ids.count==s.coverage[filter] && ids.allSatisfy{s.coverageKind($0)==filter})
+        }
         let links=s.query(Request(page:.gaps,placeholders:true),c)
         precondition(links.isEmpty)
         print("PASS • all category rollups, owner totals, filters, AI, temp, Trash and dependencies")
