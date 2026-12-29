@@ -69,7 +69,7 @@ struct Insights {
     var tracks=[String:Int]()
     var projects=[Int](), renders=[Int](), leftovers=[Int](), tools=[Int]()
     var sample:Sample
-    init(_ s:Storage,pins:Set<String>=[]){
+    init(_ s:Storage,pins:Set<String>=[],control:ScanControl?=nil){
         var points=[Point]()
         var topApps=Set<String>()
         var candidates=[Int]()
@@ -82,6 +82,10 @@ struct Insights {
         let pinNames=Set(pins.map(leaf))
         var skipProject=0,renderEnd=0,toolEnd=0
         for i in s.nodes.indices {
+            if i%32768==0,let control {
+                if !control.checkpoint(){break}
+                if i%131072==0 {control.progress?(true,i,s.count)}
+            }
             let n=s.nodes[i]
             guard n.dir || (n.file && n.bytes>=10_000_000) else{continue}
             if !n.dir {
@@ -145,6 +149,7 @@ struct Insights {
         }
         if s.root==dataRoot || s.root==home || s.root.hasPrefix(home+"/Library") {
             for i in candidates {
+                if control?.checkpoint()==false {break}
                 let token=s.name(i).lowercased()
                 let short=String(token.split(separator:".").last ?? "")
                 if short.count<4 || topApps.contains(short) {continue}

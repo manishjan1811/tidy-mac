@@ -144,7 +144,7 @@ struct MainView:View {
     var body:some View {
         let hub=m.activeHub
         GeometryReader{geo in
-            let layout=SceneLayout(size:geo.size)
+            let layout=SceneLayout(size:geo.size,collapsed:m.compactRail)
             let hero=m.req.page.isHero || m.scanning
             ZStack(alignment:.topLeading) {
                 // Crossfade the static fields as a unit instead of interpolating
@@ -152,7 +152,7 @@ struct MainView:View {
                 ZStack {
                     LightField(hub:hub,detailed:!hero && ![.tools,.activity].contains(m.req.page),layout:layout)
                         .id(hub).transition(.opacity)
-                    if m.req.page == .home && !m.scanning {
+                    if m.req.page == .home && !m.compactRail {
                         Ambience(kind:.sky,paused:m.running || m.selected != nil || m.message != nil)
                             .allowsHitTesting(false).accessibilityHidden(true)
                     }
@@ -163,17 +163,28 @@ struct MainView:View {
                 HStack(spacing:0){
                     Sidebar(m:m).frame(width:layout.sidebar)
                     VStack(spacing:0){
-                        TopLine(m:m)
-                        if !m.scanning && m.req.page == .home {
+                        if m.compactRail {PhaseHeader(m:m)} else {TopLine(m:m)}
+                        if m.interrupted && !m.scanning {
+                            HStack{
+                                Label("Scan stopped. Incomplete results were discarded.",systemImage:"pause.circle")
+                                Button("Retry"){m.start(m.scanPath,force:m.retryFull)}.disabled(m.running)
+                                Button("Dismiss"){m.interrupted=false}
+                            }.font(.callout).padding(.bottom,4)
+                        }
+                        if !m.compactRail && m.req.page == .home {
                             AccessBanner(status:m.accessStatus,model:m)
                         }
-                        if m.disk.total>0 && m.disk.free<Int64(m.warningGB)*1_000_000_000 && m.req.page == .home && !m.scanning {
+                        if m.disk.total>0 && m.disk.free<Int64(m.warningGB)*1_000_000_000 && m.req.page == .home && !m.compactRail {
                             Label("Low storage on this volume",systemImage:"exclamationmark.triangle.fill").foregroundStyle(Color(rgb:0xFFDDAD)).font(.callout.weight(.medium)).frame(maxWidth:.infinity,alignment:.trailing).padding(.trailing,27)
                         }
-                        if m.scanning || m.req.page.isHero {
+                        if m.summaryVisible,let storage=m.storage {
+                            SummaryScene(m:m,s:storage,hub:hub)
+                                .id(hub).transition(.opacity.combined(with:.offset(y:6)))
+                        }else if m.scanning || m.req.page.isHero {
                             MainScene(m:m,hub:hub,layout:layout)
                         }else{ReportShell(compact:layout.column<415,m:m)}
                     }.frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.top)
+                        .animation(reduced ? nil:.easeOut(duration:0.3),value:m.summaryVisible)
                 }
             }
         }.ignoresSafeArea(.container,edges:.top).frame(minWidth:970,minHeight:654)
@@ -186,6 +197,10 @@ struct MainView:View {
         .sheet(isPresented:Binding(get:{m.selected != nil},set:{if !$0{m.selected=nil}})){
             if let i=m.selected,let s=m.storage,i<s.count {Inspector(m:m,s:s,i:i)}
         }
+        .alert("Stop this scan?",isPresented:$m.confirmStop){
+            Button("Resume",role:.cancel){m.setPaused(false)}
+            Button("Stop scan",role:.destructive){m.stopScan()}
+        }message:{Text("The unfinished scan will be discarded. Your previous results and files will stay intact.")}
         .alert("Tidy",isPresented:Binding(get:{m.message != nil},set:{if !$0{m.message=nil}})){
             Button("OK"){m.message=nil}
         }message:{Text(m.message ?? "")}

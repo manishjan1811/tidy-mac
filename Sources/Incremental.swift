@@ -57,7 +57,7 @@ extension Storage {
             let data=st_refresh(previous.raw,root,{ctx,n,p in
                 let task=Unmanaged<ScanControl>.fromOpaque(ctx!).takeUnretainedValue()
                 task.report?(Int(n),String(cString:p!))
-                return !task.cancelled
+                return task.checkpoint()
             },ctx,&stats)
             if let data {
                 guard let merged=Storage(root,control,merged:data) else{return nil}

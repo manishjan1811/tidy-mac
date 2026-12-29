@@ -180,7 +180,7 @@ private final class MotionWindow:NSWindow {
         }
         let overview=MainScene(m:m,hub:.home,layout:standard)
         precondition(overview.actionTitle=="Scan")
-        m.go(.safety);precondition(m.primaryTitle=="Explore");m.go(.home)
+        m.go(.safety);precondition(m.primaryTitle=="Scan");m.go(.home)
         m.restoring=true
         precondition(overview.actionTitle=="Opening")
         overview.primary()
@@ -281,7 +281,11 @@ private final class MotionWindow:NSWindow {
         m.go(.home)
         precondition(m.primaryTitle=="Results")
         m.performPrimary()
+        precondition(m.summaryVisible && !m.scanning)
+        m.performPrimary()
         precondition(m.req.page == .dashboard && !m.scanning)
+        m.back()
+        precondition(m.summaryVisible)
         m.back()
         precondition(m.req.page == .home)
         for page in ToolCatalog.items {
@@ -296,6 +300,85 @@ private final class MotionWindow:NSWindow {
             print("ROUTE",page.rawValue,m.rows.count)
         }
         let chosen=Set(CommandLine.arguments.dropFirst())
+        if chosen.contains("phase") {
+            func idle(){
+                let deadline=Date().addingTimeInterval(20)
+                while (m.running || m.enriching || m.busy) && Date()<deadline {
+                    RunLoop.current.run(until:Date().addingTimeInterval(0.02))
+                }
+                precondition(!m.running && !m.enriching && !m.busy)
+            }
+            let modules=Array(Hub.allCases.prefix(8))
+            for hub in modules {
+                m.go(hub.page)
+                idle()
+                precondition(!m.compactRail && m.activeHub==hub)
+                let old=m.storage
+                m.start(base.path,force:true)
+                precondition(m.scanning && m.compactRail && m.primaryTitle=="Stop")
+                m.performPrimary()
+                precondition(m.paused && m.confirmStop)
+                m.stopScan()
+                idle()
+                precondition(m.interrupted && m.storage===old && m.req.page==hub.page && !m.summaryVisible)
+                m.start(base.path,force:true)
+                m.setPaused(true)
+                RunLoop.current.run(until:Date().addingTimeInterval(0.04))
+                precondition(m.scanning && m.paused)
+                m.setPaused(false)
+                idle()
+                precondition(m.summaryVisible && m.activeHub==hub && !m.interrupted)
+                let index=m.storage!
+                let results=m.resultCards(hub,index)
+                precondition(!results.isEmpty)
+                for fact in results {
+                    m.review(fact)
+                    idle()
+                    precondition(m.req.page==fact.page)
+                    m.back()
+                    idle()
+                    precondition(m.summaryVisible && m.activeHub==hub)
+                }
+                m.performPrimary()
+                idle()
+                precondition(m.req.page==m.destination(hub))
+                m.back()
+                idle()
+                precondition(m.summaryVisible && m.activeHub==hub)
+                if !chosen.contains("quiet") {
+                    let saved=index.issues
+                    if hub == .protect {index.issues=3}
+                    try capture("summary-"+hub.rawValue)
+                    index.issues=saved
+                    m.scanOrigin=hub
+                    m.scanning=true
+                    m.current=base.path+"/Example/Media/Clips/Original.mov"
+                    m.scanStep = .reading;m.stepTotal=0;m.visited=12
+                    m.counted=nil
+                    try capture("working-"+hub.rawValue)
+                    if hub == .home {
+                        m.scanStep = .analysing;m.counted=ScanMetrics(index)
+                        m.stepCount=3;m.stepTotal=index.count
+                        precondition(m.stepFraction==Double(3)/Double(index.count))
+                        try capture("analysing-home")
+                    }
+                    m.scanning=false
+                }
+                print("PHASE PASS",hub.rawValue,"cancel, resume, completion, routes, primary and Back")
+            }
+            let retained=m.storage
+            m.start(base.appendingPathComponent("missing").path,force:true)
+            idle()
+            precondition(m.storage===retained && m.message != nil && m.summaryVisible)
+            m.message=nil
+            m.restore(m.recents.first!,automatic:true)
+            idle()
+            precondition(m.storage?.restored==true)
+            m.summary(.home)
+            precondition(m.summaryVisible)
+            print("PASS • retained results on missing scope, saved scan restored")
+            return
+        }
         if chosen.contains("copySafety") {
             let temp=fm.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("TidyCopies-"+UUID().uuidString)
             try fm.createDirectory(at:temp,withIntermediateDirectories:true)
@@ -452,7 +535,7 @@ private final class MotionWindow:NSWindow {
         func capture(_ name:String) throws {
             let compact=chosen.contains("compact")
             let wide=chosen.contains("wide")
-            let w=compact ? 970:wide ? 1512:1200,h=compact ? 654:wide ? 982:724
+            let w=compact ? 970:wide ? 1512:1200,h=compact ? 654:wide ? 982:720
             let frame=NSRect(x:0,y:0,width:w,height:h)
             let window=MotionWindow(contentRect:frame,styleMask:[.borderless],backing:.buffered,defer:false)
             let host=NSHostingView(rootView:MainView(m:m).tint(accent).environment(\.colorScheme,.dark).frame(width:CGFloat(w),height:CGFloat(h)))
@@ -464,7 +547,7 @@ private final class MotionWindow:NSWindow {
                 for child in root.subviews {if let result=artwork(child){return result}}
                 return nil
             }
-            if m.scanning {
+            if m.scanning && m.activeHub != .home {
                 guard let view=artwork(host) else{fatalError("Missing scan illustration")}
                 precondition(!view.followsPointer && !view.pending && view.currentPose == .center)
                 print("PASS • no motion or tracking while scanning")
@@ -506,7 +589,7 @@ private final class MotionWindow:NSWindow {
             let bitmap=NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:w,pixelsHigh:h,bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0)!
             bitmap.size=frame.size
             host.cacheDisplay(in:frame,to:bitmap)
-            if m.req.page.isHero && !compact {
+            if m.req.page.isHero && !compact && !m.summaryVisible {
                 // The entire main window must be filled right to its actual resize edge.
                 let center=Int(SceneLayout(size:frame.size).center.x)
                 precondition(bitmap.colorAt(x:center,y:h-20)!.alphaComponent>0.95)

@@ -20,8 +20,19 @@ for app in "$target" "$PWD/Tidy.app"; do
   if [[ -e "$app" ]]; then test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = local.manish.Tidy; fi
 done
 if pgrep -x Tidy >/dev/null; then
-  echo "Close Tidy with Command-Q, then retry to avoid stopping active work."
-  exit 1
+  # Ask only the installed Tidy to quit normally. Never force a running app to exit.
+  /usr/bin/swift - "$target" <<'SWIFT'
+import AppKit
+let target=URL(fileURLWithPath:CommandLine.arguments.last!).standardizedFileURL
+for app in NSRunningApplication.runningApplications(withBundleIdentifier:"local.manish.Tidy") {
+    if app.bundleURL?.standardizedFileURL.path==target.path { _ = app.terminate() }
+}
+SWIFT
+  for i in {1..50}; do
+    if ! pgrep -x Tidy >/dev/null; then break; fi
+    sleep 0.2
+  done
+  if pgrep -x Tidy >/dev/null; then echo "Tidy is still active. No versions were changed."; exit 1; fi
 fi
 previous=$(git symbolic-ref --short -q HEAD || git rev-parse HEAD)
 backup=$(mktemp -d "$HOME/Applications/.tidy-rollback.XXXXXXXX")

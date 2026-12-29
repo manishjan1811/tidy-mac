@@ -124,12 +124,35 @@ struct Request: Equatable {
     var sort=SortOrder.disk
     var minimum:Int64=0
     var placeholders=false
+    var summary=false
+}
+struct ScanMetrics {
+    let files,apps,issues:Int
+    let caches:Int64
+    init(_ s:Storage) {
+        files=s.files;apps=s.apps.count;issues=s.issues
+        caches=s.categories[1].bytes+s.categories[2].bytes+s.categories[3].bytes
+    }
 }
 final class ScanControl: @unchecked Sendable {
-    private let lock=NSLock()
+    private let lock=NSCondition()
     private var stopped=false
+    private var paused=false
+    // Only scan workers wait. Main-thread cancellation and result delivery never block.
+    func pause(_ on:Bool) {
+        lock.lock();paused=on
+        if !on {lock.broadcast()}
+        lock.unlock()
+    }
+    func checkpoint()->Bool {
+        lock.lock();defer{lock.unlock()}
+        while paused && !stopped {lock.wait()}
+        return !stopped
+    }
+    var progress:((Bool,Int,Int)->Void)?
+    var counted:((ScanMetrics)->Void)?
     var report: ((Int,String)->Void)?
-    func stop() { lock.lock(); stopped=true; lock.unlock() }
+    func stop() { lock.lock(); stopped=true; lock.broadcast(); lock.unlock() }
     var cancelled: Bool { lock.lock(); defer {lock.unlock()}; return stopped }
 }
 final class Storage: @unchecked Sendable {
@@ -163,7 +186,7 @@ final class Storage: @unchecked Sendable {
         else {data=st_scan(root,{ctx,n,p in
             let c=Unmanaged<ScanControl>.fromOpaque(ctx!).takeUnretainedValue()
             c.report?(Int(n),String(cString:p!))
-            return !c.cancelled
+            return c.checkpoint()
         },ctx)}
         guard let a=data else{return nil}
         restored=cache != nil
@@ -176,7 +199,10 @@ final class Storage: @unchecked Sendable {
         var providerEnd=0,appEnd=0
         let startsInCloud = root.contains("/Library/Mobile Documents/") || root.contains("/Library/CloudStorage/")
         for i in nodes.indices {
-            if i%32768==0 && control.cancelled {return nil}
+            if i%32768==0 {
+                guard control.checkpoint() else{return nil}
+                if cache==nil && i%131072==0 {control.progress?(false,i,nodes.count)}
+            }
             let n=nodes[i], k=Int(n.kind)
             if n.dir && i>=providerEnd && ((i==0 && startsInCloud) || st_matches(raw,UInt32(i),"CloudStorage") || st_matches(raw,UInt32(i),"Mobile Documents")) {
                 let p=path(i)

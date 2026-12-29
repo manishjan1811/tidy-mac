@@ -53,6 +53,37 @@ final class StateModel: ObservableObject {
     @Published var disk=Drive(dataRoot,"Mac • Data")
     @Published var storage:Storage?
     @Published var scanning=false
+    @Published var scanPath=""
+    @Published var scanStep=ScanStep.reading
+    @Published var stepCount=0
+    @Published var counted:ScanMetrics?
+    @Published var stepTotal=0
+    @Published var paused=false
+    @Published var confirmStop=false
+    @Published var interrupted=false
+    var retryFull=false
+    var deferredFinish:(()->Void)?
+    var summaryVisible:Bool {!scanning && req.page.isHero && req.summary && storage != nil}
+    var compactRail:Bool {scanning || summaryVisible}
+    var stepFraction:Double? {stepTotal>0 ? min(1,Double(stepCount)/Double(stepTotal)):nil}
+    func setPaused(_ on:Bool) {
+        guard scanning else{return}
+        paused=on;scanControl?.pause(on)
+        if !on {let finish=deferredFinish;deferredFinish=nil;finish?()}
+    }
+    func stopScan(){
+        confirmStop=false
+        scanControl?.stop()
+        setPaused(false)
+    }
+    func summary(_ hub:Hub){
+        guard !scanning,hub.page.isHero,storage != nil else{return}
+        navigate(Request(page:hub.page,summary:true))
+    }
+    func selectHub(_ hub:Hub){
+        if summaryVisible && hub.page.isHero {summary(hub)}
+        else {go(hub.page)}
+    }
     @Published var busy=false
     @Published var visited=0
     @Published var current=""
@@ -180,7 +211,9 @@ final class StateModel: ObservableObject {
         let currentIndex=useMemory ? storage:nil
         let previousInsights=useMemory ? analysis:nil
         let full=force || !incremental
-        scanOrigin=origin.hub
+        scanOrigin=origin.isHero ? origin.hub : (origin.hub.page.isHero ? origin.hub:.home)
+        counted=nil;retryFull=full;scanPath=path;scanStep = .reading;stepCount=0;stepTotal=0
+        paused=false;confirmStop=false;interrupted=false;deferredFinish=nil
         if path==dataRoot {lastAttempt=Date()}
         queryControl?.stop();queryControl=nil;busy=false
         visited=0;current=path
@@ -189,10 +222,29 @@ final class StateModel: ObservableObject {
         scanning=true
         let c=ScanControl()
         scanControl=c
+        // One scan worker emits thousands of callbacks on large drives.
+        // Throttle only view updates, leaving all cancellation checkpoints active.
+        var lastPathUpdate:TimeInterval = -1
         c.report={ [weak self,weak c] n,p in
+            let now=ProcessInfo.processInfo.systemUptime
+            guard now-lastPathUpdate>=0.10 else{return}
+            lastPathUpdate=now
             DispatchQueue.main.async {
                 guard let self,let c,self.scanControl===c else{return}
                 self.visited=n;self.current=normalPath(p)
+            }
+        }
+        c.counted={ [weak self,weak c] metrics in
+            DispatchQueue.main.async {
+                guard let self,let c,self.scanControl===c else{return}
+                self.counted=metrics
+            }
+        }
+        c.progress={ [weak self,weak c] analysing,n,total in
+            DispatchQueue.main.async {
+                guard let self,let c,self.scanControl===c else{return}
+                self.scanStep=analysing ? .analysing:.indexing
+                self.stepCount=n;self.stepTotal=total
             }
         }
         let watched=pins
@@ -206,13 +258,18 @@ final class StateModel: ObservableObject {
             }
             let insights=outcome.flatMap{result->Insights? in
                 if c.cancelled {return nil}
+                c.counted?(ScanMetrics(result.storage))
                 if result.unchanged,let previousInsights{return previousInsights}
-                return Insights(result.storage,pins:watched)
+                return Insights(result.storage,pins:watched,control:c)
             }
-            DispatchQueue.main.async {
+            let finish:()->Void = {
                 guard self.scanControl===c else{return}
                 self.scanControl=nil;self.scanning=false
-                guard !c.cancelled else{self.navigate(oldRequest,remember:false);return}
+                guard !c.cancelled else{
+                    self.interrupted=true
+                    self.navigate(oldRequest,remember:false)
+                    return
+                }
                 guard let outcome,let insights,outcome.storage.nodes[0].issue==0 else{
                     self.message=self.refreshReason.nonempty ?? "Could not read this location. Previous results were retained. Check permissions or reconnect the drive."
                     self.navigate(oldRequest,remember:false);return
@@ -236,11 +293,17 @@ final class StateModel: ObservableObject {
                 }
                 self.drives=Drive.all()
                 self.disk=self.drives.first(where:{$0.path==path}) ?? Drive(path,URL(fileURLWithPath:path).lastPathComponent)
-                if same && oldRequest.page==destination && target==nil {
+                if origin.isHero && target==nil {
+                    self.summary(self.scanOrigin)
+                }else if same && oldRequest.page==destination && target==nil {
                     var next=oldRequest
                     next.folder=index.resolveFolder(parts) ?? 0
                     self.navigate(next)
                 }else{self.go(destination)}
+            }
+            DispatchQueue.main.async {
+                guard self.scanControl===c else{return}
+                if self.paused {self.deferredFinish=finish} else {finish()}
             }
         }
     }
@@ -426,6 +489,7 @@ extension StateModel {
                 // Never swap the index under an open row, selection or preview.
                 if self.storage?.root==dataRoot && self.req.page.isHero && self.selected==nil &&
                     self.viewer.panel==nil && !self.stale && self.duplicateCheck==nil && self.trail.isEmpty {
+                    self.protectedCopy=[:]
                     self.storage=result.storage;self.analysis=measured;self.lastScan=result.report.date
                     self.refreshSummary=result.report
                 }

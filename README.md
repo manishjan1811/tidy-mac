@@ -1,4 +1,15 @@
-# Tidy 5.9.1 • Design 02
+# Tidy 6.0 • Design 02
+
+## Phase 1 · Scan and results
+
+Mac overview, Cleanup, Protection, Growth, Applications, Files, Storage map and Cloud files now share one index. **Scan** creates the first measurement. **Results** or **Explore** opens the current summary without starting more work. Use **Update changes** for an incremental refresh and **… → Full scan** to scan from scratch. The scope control starts a scan for the chosen folder or volume. The info button shows scan time, reuse and coverage. A dot on a module means the index can supply results. A dot does not guarantee complete coverage.
+
+Pause waits at worker checkpoints. Resume continues that job. Stop asks whether to discard it and keeps the prior completed index. Retry begins a new attempt. The arc is indeterminate during traversal and measures the current pass during indexing or analysis. Growth uses Mac data history, even while viewing a smaller location. Protection shows access gaps and workspace safeguards. Cloud data is limited to local metadata. Exact duplicates still require a separate file comparison.
+
+### Restore 5.9.1
+
+Finish active work, then run `./rollback.sh` in this folder. It checks the tagged ZIP checksum and signature, requests a normal quit of the installed Tidy, switches a clean checkout to the baseline tag and reopens the prior app. Uncommitted changes stop the rollback. The Phase 1 branch remains available. Saved scans live outside the checkout. macOS may prompt again for permissions after changing builds. Run `./rollback.sh --check` for verification without switching versions.
+
 
 ### Reviewing a duplicate
 

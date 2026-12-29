@@ -62,9 +62,10 @@ struct Jewel:View{
 // Measurements cover the main window only. The action may overlap its bottom edge.
 struct SceneLayout {
     let size:CGSize
-    var sidebar:CGFloat { min(260,max(221,(size.width * 5 / 24).rounded())) }
+    var collapsed=false
+    var sidebar:CGFloat { collapsed ? 84 : min(260,max(221,(size.width * 5 / 24).rounded())) }
     var column:CGFloat { (size.width-sidebar)/2 }
-    var compact:Bool { column < 415 || size.height < 675 }
+    var compact:Bool { size.width < 1050 || column < 415 || size.height < 675 }
     var diameter:CGFloat { compact ? 86:96 }
     var overhang:CGFloat { compact ? 0:32 }
     var center:CGPoint { CGPoint(x:sidebar+column,y:size.height-(compact ? 14:0)+overhang-diameter/2) }
@@ -79,7 +80,7 @@ struct LightField:View {
     var body:some View{
         let c=hub.colors
         let w=layout.size.width,h=layout.size.height
-        let focus=UnitPoint(x:layout.artCenter.x/max(1,w),y:0.5)
+        let focus=UnitPoint(x:(layout.collapsed ? layout.center.x:layout.artCenter.x)/max(1,w),y:0.5)
         let cornerOpacity:Double = [.home,.protect,.growth,.apps].contains(hub) ? 0.77:0.42
         ZStack{
             LinearGradient(colors:[c[0],c[2]],startPoint:.topLeading,endPoint:.bottomTrailing)
@@ -106,15 +107,25 @@ struct RailItem:View {
         let shape=RoundedRectangle(cornerRadius:16,style:.continuous)
         let tint=hub.colors[4]
         let neutral=Color(rgb:0xBEBAD5)
-        Button{m.go(hub.page)}label:{
+        Button{m.selectHub(hub)}label:{
             HStack(spacing:14) {
                 CarvedMark(page:hub.page,edge:24,accent:selected ? tint:neutral,base:selected ? hub.colors[5]:Color(rgb:0x70618E))
                     .shadow(color:selected ? tint.opacity(0.44):.clear,radius:7)
                     .frame(width:30)
+                    .overlay(alignment:.topTrailing){
+                        if m.scanning && selected {
+                            WorkArc(m:m,edge:13).offset(x:6,y:-5)
+                        }else if m.storage != nil && hub.page.isHero {
+                            Circle().fill(m.stale ? amber:tint).frame(width:7,height:7).offset(x:3,y:-4)
+                        }
+                    }
+                if !m.compactRail {
                 Text(hub.label).font(.system(size:15,weight:selected ? .semibold:.medium))
                     .lineLimit(1).minimumScaleFactor(0.92)
                 Spacer(minLength:0)
-            }.padding(.leading,18).padding(.trailing,8).frame(height:rowHeight)
+                }
+            }.padding(.leading,m.compactRail ? 0:18).padding(.trailing,m.compactRail ? 0:8)
+                .frame(maxWidth:.infinity).frame(height:rowHeight)
             .foregroundStyle(.white)
             .background {
                 if selected {
@@ -127,7 +138,7 @@ struct RailItem:View {
             }.contentShape(shape)
         }.buttonStyle(Press()).disabled(m.scanning).help(hub.label)
             .onHover{hover.active=$0}.animation(reduced ? nil:.easeOut(duration:0.11),value:hover.active)
-            .accessibilityLabel(hub.label)
+            .accessibilityLabel(hub.label).accessibilityValue(m.scanning && selected ? "Scanning":m.storage != nil && hub.page.isHero ? "Results available":"")
             .accessibilityRemoveTraits(selected ? []:.isSelected)
             .accessibilityAddTraits(selected ? .isSelected:[])
     }
@@ -141,9 +152,11 @@ struct Sidebar:View {
             let gap=min(10,max(5,(height-595)/9))
             VStack(spacing:0){
                 HStack(spacing:6){
+                    if !m.compactRail {
                     Spacer()
                     Text("Tidy").font(.system(size:18,weight:.semibold,design:.rounded))
                     SweepLogo().frame(width:24,height:24).accessibilityHidden(true)
+                    }
                 }.padding(.trailing,16).frame(height:69)
                 VStack(spacing:gap){
                     ForEach(Hub.allCases.prefix(8),id:\.self){item in RailItem(m:m,hub:item,rowHeight:row)}
@@ -309,6 +322,10 @@ struct MainScene:View{
             let column=layout.column
             let side=min(column*0.94,height*0.72,hub == .home ? 470:430)
             ZStack(alignment:.bottom){
+                if m.scanning {
+                    ScanStage(m:m,hub:hub)
+                        .padding(.bottom,inside ? 115:77)
+                }else{
                 HStack(spacing:0){
                     Sculpture(hub:hub,suspended:m.running || m.selected != nil || m.message != nil || m.previewURL != nil)
                         .frame(width:side,height:side).shadow(color:.black.opacity(0.22),radius:14,y:12)
@@ -322,7 +339,6 @@ struct MainScene:View{
                         .animation(animateDetails ? .easeOut(duration:0.18):nil,value:hub)
                 }.frame(width:geo.size.width,height:height-72)
                     .padding(.bottom,72)
-                if !m.scanning {
                     footer.frame(height:38).padding(.bottom,inside ? 27:19)
                 }
                 let blocked=m.selected != nil || m.message != nil || m.accessPresented
@@ -335,6 +351,7 @@ struct MainScene:View{
                     .padding(.bottom,bottom)
                 if inside {
                     HaloAction(hub:hub,title:actionTitle,diameter:layout.diameter,act:primary)
+                        .overlay {if m.scanning {WorkArc(m:m,edge:layout.diameter+8)}}
                         .disabled(blocked || (!m.scanning && m.running))
                         .padding(.bottom,bottom)
                 }

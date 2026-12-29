@@ -13,6 +13,7 @@ private struct ActionFace:View {
     @ObservedObject var model:StateModel
     var body:some View {
         HaloAction(hub:model.activeHub,title:model.primaryTitle,diameter:96,act:model.performPrimary)
+            .overlay {if model.scanning {WorkArc(m:model,edge:104)}}
             .disabled(!model.scanning && model.running)
             .frame(width:108,height:108)
             .preferredColorScheme(.dark)
@@ -82,7 +83,7 @@ final class ActionAnchor:NSView {
     private func sync(){
         guard let owner,let model,let content=owner.contentView else{return}
         let parent=owner.convertToScreen(content.convert(content.bounds,to:nil))
-        let layout=SceneLayout(size:parent.size)
+        let layout=SceneLayout(size:parent.size,collapsed:model.compactRail)
         let rect=Self.frame(for:parent,sidebar:layout.sidebar)
         let screen=owner.screen?.visibleFrame ?? .zero
         let inside=layout.compact || Self.needsInset(frame:rect,visible:screen,fullScreen:owner.styleMask.contains(.fullScreen))
@@ -95,7 +96,7 @@ final class ActionAnchor:NSView {
             }
         }
         guard !inside,!paused,owner.isVisible,!owner.isMiniaturized,owner.attachedSheet==nil,
-              model.req.page.isHero || model.scanning else{hide();return}
+              !model.summaryVisible,model.req.page.isHero || model.scanning else{hide();return}
         if let panel {
             if panel.frame != rect {panel.setFrame(rect,display:true)}
             if panel.parent !== owner {owner.addChildWindow(panel,ordered:.above)}
@@ -133,16 +134,18 @@ extension StateModel {
     var primaryTitle:String {
         if scanning {return "Stop"}
         if restoring {return "Opening"}
-        if destination(activeHub).needsIndex && storage==nil {return "Scan"}
+        if storage==nil {return "Scan"}
+        if summaryVisible {return "Review"}
         return activeHub == .home ? "Results":"Explore"
     }
     func performPrimary(){
         guard !accessPresented,selected==nil,message==nil else{return}
-        if scanning {scanControl?.stop();return}
+        if scanning {setPaused(true);confirmStop=true;return}
         guard !running,req.page.isHero else{return}
         let page=destination(activeHub)
-        if page == .growth {growth("All")}
-        else if page.needsIndex && storage==nil {start(disk.path,then:page)}
-        else{go(page)}
+        if storage==nil {start(disk.path)}
+        else if !summaryVisible {summary(activeHub)}
+        else if page == .growth {growth("All")}
+        else {go(page)}
     }
 }
