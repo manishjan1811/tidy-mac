@@ -24,12 +24,15 @@ struct Journal {
         try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
         try JSONEncoder().encode(samples).write(to:file,options:.atomic)
     }
-    func report(_ samples:[Sample])throws->URL? {
+    func report(_ samples:[Sample],reuseIfCurrent:Bool=false)throws->URL? {
         guard let sample=samples.last else{return nil}
         let cal=Calendar(identifier:.iso8601)
         let week=cal.component(.weekOfYear,from:sample.date)
         let year=cal.component(.yearForWeekOfYear,from:sample.date)
         let url=reports.appendingPathComponent(String(format:"%d-W%02d.txt",year,week))
+        if reuseIfCurrent,let time=try? url.resourceValues(forKeys:[.contentModificationDateKey]).contentModificationDate,
+           let historyDate=try? file.resourceValues(forKeys:[.contentModificationDateKey]).contentModificationDate,
+           time>=historyDate {return url}
         try FileManager.default.createDirectory(at:reports,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
         let first=cal.dateInterval(of:.weekOfYear,for:sample.date)!.start
         let cmp=Comparison(samples.filter{$0.date>=first},days:7)

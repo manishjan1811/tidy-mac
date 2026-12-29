@@ -374,16 +374,15 @@ final class Storage: @unchecked Sendable {
     // Revalidate the live file and every ancestor before handing a single URL to Finder's Trash.
     func trashBlock(_ i:Int)->String? {
         let n=nodes[i], p=path(i)
-        if !n.file || n.flags != 2 || n.issue != 0 || n.uid != getuid() || i==0 {return "Only regular, local files owned by you are eligible."}
-        let places=["Downloads","Movies","Music","Pictures"].map{home+"/"+$0+"/"}
-        let scratch=[home+"/Library/Caches/",home+"/Library/Logs/",home+"/.codex/tmp/",home+"/.codex/.tmp/",home+"/.codex/cache/",userTemp+"/",userTemp.hasPrefix("/var/") ? "/private"+userTemp+"/":userTemp+"/","/private/tmp/"]
-        let personal=places.contains(where:{p.hasPrefix($0)})
-        guard personal || (scratch.contains(where:{p.hasPrefix($0)}) && n.modified>0 && now-n.modified>=month)
-        else{return "Finder only for protected locations, synced projects and recent temporary data."}
-        let components=p.split(separator:"/").map{String($0).lowercased()}
-        let codexScratch = ["tmp",".tmp","cache"].contains { p.hasPrefix(home+"/.codex/"+$0+"/") }
-        if (components.contains(".codex") && !codexScratch) || !Set(components).isDisjoint(with:["sessions","archived_sessions","attachments","generated_images","visualizations","secrets","keychains","backups"]) {return "History, backups and app assets are protected."}
-        if components.contains(where:{ v in (v.hasPrefix(".") && v != ".codex" && v != ".tmp") || ["node_modules","contents","backups.backupdb"].contains(v) || [".app",".photoslibrary",".fcpbundle",".bundle",".framework",".logicx",".imovielibrary",".sparsebundle",".plugin",".package"].contains(where:{v.hasSuffix($0)}) }) {return "Hidden or packaged content is protected."}
+        if n.cloud {return "This item is online-only. Review it in the cloud provider."}
+        if n.hard {return "This file has multiple hard links. Removing one name may free no space."}
+        if n.linked || n.mount {return "Tidy does not follow symbolic links or move a mounted volume."}
+        if n.kind==8 {return "Already in Trash. Use Finder to put it back."}
+        if n.issue != 0 || n.partial {return "The scan could not verify this file. Check Scan coverage."}
+        if n.uid != getuid(){return "This item belongs to another account or macOS."}
+        if !n.file || n.flags != 2 || i==0 {return "Only verified regular files can be moved here."}
+        guard let (_,root)=Self.folderArea(p) else{return "Outside a supported user location. System and application data stay in Finder."}
+        if let issue=boundaryIssue(i,root:root) {return issue}
         let url=URL(fileURLWithPath:p)
         guard url.resolvingSymlinksInPath().path==p else{return "Path changed or contains a symbolic link."}
         var st=stat()
@@ -391,6 +390,7 @@ final class Storage: @unchecked Sendable {
               (st.st_mode & S_IFMT)==S_IFREG, st.st_nlink==1, st.st_flags & UInt32(SF_DATALESS)==0,
               st.st_size==n.logical, st.st_mtimespec.tv_sec==n.modified else{return "File changed or is unavailable. Rescan first."}
         if FileManager.default.isUbiquitousItem(at:url) {return "iCloud items are protected."}
+        if st.st_flags & UInt32(UF_IMMUTABLE | SF_IMMUTABLE) != 0 {return "Locked file. Check Finder permissions first."}
         var parent=url.deletingLastPathComponent()
         while parent.path != "/" {
             if (try? parent.resourceValues(forKeys:[.isPackageKey]).isPackage) != false {return "Package contents or inaccessible folder."}
@@ -457,7 +457,7 @@ extension Storage {
     }
     enum FolderArea {case personal,cache,scratch,external}
     static var scratchRoots:[String] {[userTemp,"/private/tmp","/private/var/tmp",home+"/.codex/tmp",home+"/.codex/.tmp"]}
-    static var cacheRoots:[String] {[home+"/Library/Caches",home+"/.cache",home+"/.codex/cache"]}
+    static var cacheRoots:[String] {[home+"/Library/Caches",home+"/Library/Logs",home+"/.cache",home+"/.codex/cache"]}
     static func folderArea(_ path:String)->(FolderArea,String)? {
         let p=normalPath(path)
         guard p.hasPrefix("/"),!p.contains("//"),!p.hasSuffix("/"),
@@ -491,6 +491,19 @@ extension Storage {
         if n.partial {return "This folder has incomplete coverage. Review the skipped entries before moving anything."}
         guard n.flags==1,n.issue==0,n.uid==getuid() else{return "Linked, offline, unreadable or shared folders are protected."}
         guard let (_,root)=Self.folderArea(p) else{return "This root or system location stays in place. Open it to review individual subfolders."}
+        if let issue=boundaryIssue(i,root:root) {return issue}
+        guard liveDirectory(i) else{return "Folder changed or contains a link. Refresh the scan."}
+        var url=URL(fileURLWithPath:p)
+        while url.path != "/" {
+            if FileManager.default.isUbiquitousItem(at:url) || (try? url.resourceValues(forKeys:[.isPackageKey]).isPackage) != false {return "A synced, packaged or inaccessible parent is protected."}
+            url.deleteLastPathComponent()
+        }
+        return nil
+    }
+    // A manual file and its containing folder use the same path policy.
+    // Age belongs to suggestions. Every move still needs explicit confirmation.
+    private func boundaryIssue(_ i:Int,root:String)->String? {
+        let p=path(i),n=nodes[i]
         let relative=p.dropFirst(root.count+1)
         if root==home {
             for name in ["Desktop","Documents"] where p.hasPrefix(home+"/"+name+"/") {
@@ -498,25 +511,20 @@ extension Storage {
                 if linked.resolvingSymlinksInPath().path==home+"/"+name {return "This location is linked to iCloud Drive. Use Finder to review sync consequences."}
             }
         }
+        if n.file && ["package.json","package-lock.json","yarn.lock","pnpm-lock.yaml","package.swift","cargo.toml","pyproject.toml","go.mod","requirements.txt","pubspec.yaml"].contains(name(i).lowercased()) {return "Project manifests and lockfiles are protected."}
         guard !relative.split(separator:"/").contains(where:{Self.sensitivePart($0.lowercased())}),n.project==0 else{return "Contains project markers or belongs to a protected location. Inspect the contents in Finder."}
         // A separately scanned subfolder can have unseen project and sync ancestors.
         var parent=(p as NSString).deletingLastPathComponent
         while parent != root && parent.hasPrefix(root+"/") {
-            if [".git","Package.swift","package.json","pyproject.toml","Cargo.toml","go.mod","pubspec.yaml"].contains(where:{FileManager.default.fileExists(atPath:parent+"/"+$0)}) {return "This folder is inside a detected project. Review it in Finder."}
+            if [".git","Package.swift","package.json","pyproject.toml","Cargo.toml","go.mod","pubspec.yaml"].contains(where:{FileManager.default.fileExists(atPath:parent+"/"+$0)}) {return "This item is inside a detected project. Review it in Finder."}
             parent=(parent as NSString).deletingLastPathComponent
         }
         var ancestor=Int(n.parent)
         while ancestor>0 {
-            if nodes[ancestor].project != 0 {return "This folder is inside a detected project. Review it in Finder."}
+            if nodes[ancestor].project != 0 {return "This item is inside a detected project. Review it in Finder."}
             ancestor=Int(nodes[ancestor].parent)
         }
-        if nodes[0].project != 0 {return "This scan is inside a project. Review folders in Finder."}
-        guard liveDirectory(i) else{return "Folder changed or contains a link. Refresh the scan."}
-        var url=URL(fileURLWithPath:p)
-        while url.path != "/" {
-            if FileManager.default.isUbiquitousItem(at:url) || (try? url.resourceValues(forKeys:[.isPackageKey]).isPackage) != false {return "A synced, packaged or inaccessible parent is protected."}
-            url.deleteLastPathComponent()
-        }
+        if nodes[0].project != 0 {return "This scan is inside a project. Review this item in Finder."}
         return nil
     }
 }

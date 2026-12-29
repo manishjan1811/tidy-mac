@@ -152,12 +152,12 @@ struct MainView:View {
                 ZStack {
                     LightField(hub:hub,detailed:!hero && ![.tools,.activity].contains(m.req.page),layout:layout)
                         .id(hub).transition(.opacity)
-                    if m.req.page == .home && !m.compactRail {
-                        Ambience(kind:.sky,paused:m.running || m.selected != nil || m.message != nil)
+                    if m.req.page.isHero && !m.compactRail {
+                        Ambience(kind:hub == .home ? .sky:.field(hub),paused:m.suspendArtwork || m.selected != nil || m.message != nil || m.accessPresented)
                             .allowsHitTesting(false).accessibilityHidden(true)
                     }
                 }
-                    .animation(reduced || m.rapidNavigation || ProcessInfo.processInfo.isLowPowerModeEnabled ? nil:.easeInOut(duration:MotionBudget.economical ? 0.16:0.26),value:hub)
+                    .animation(reduced || ProcessInfo.processInfo.isLowPowerModeEnabled ? nil:.easeInOut(duration:m.rapidNavigation || MotionBudget.economical ? 0.16:0.30),value:hub)
                     .background(Color(rgb:0x100D24))
                     .allowsHitTesting(false)
                 HStack(spacing:0){
@@ -193,6 +193,18 @@ struct MainView:View {
                 }
             }
         }.ignoresSafeArea(.container,edges:.top).frame(minWidth:970,minHeight:654)
+        .overlay(alignment:.bottomTrailing){
+            if let message=m.moveNotice {
+                VStack(alignment:.leading,spacing:4){
+                    Label(message,systemImage:"checkmark.circle.fill").font(.headline)
+                    Text("Restore in Finder with Put Back · ⌘R to refresh").font(.callout)
+                }.foregroundStyle(.white).padding(15)
+                    .background(Color(rgb:0x21383B),in:RoundedRectangle(cornerRadius:14))
+                    .shadow(color:.black.opacity(0.15),radius:10,y:4)
+                    .padding(.trailing,22).padding(.bottom,85)
+                    .allowsHitTesting(false).transition(.opacity)
+            }
+        }.animation(reduced ? nil:.easeOut(duration:0.18),value:m.moveNotice)
         .onAppear{m.keyboard.install(m);m.offerSetup()}
         .sheet(isPresented:$m.accessPresented,onDismiss:{
             m.accessStatus.afterDismiss(m)
@@ -222,11 +234,34 @@ struct MainView:View {
         }message:{Text(m.message ?? "")}
     }
 }
+@MainActor final class TidyLifecycle:NSObject,NSApplicationDelegate {
+    weak var model:StateModel?
+    private var waiting=false
+    func applicationShouldTerminate(_ sender:NSApplication)->NSApplication.TerminateReply {
+        guard let model else{return .terminateNow}
+        if model.cacheBusy || model.savingIndex {
+            if !waiting {waiting=true;finishAfterWrite(sender)}
+            return .terminateLater
+        }
+        model.stopForQuit()
+        return .terminateNow
+    }
+    private func finishAfterWrite(_ app:NSApplication){
+        DispatchQueue.main.asyncAfter(deadline:.now()+0.10){[weak self] in
+            guard let self else{app.reply(toApplicationShouldTerminate:true);return}
+            if self.model?.cacheBusy==true || self.model?.savingIndex==true {self.finishAfterWrite(app);return}
+            self.waiting=false;self.model?.stopForQuit()
+            app.reply(toApplicationShouldTerminate:true)
+        }
+    }
+}
 @main struct Tidy:App {
+    @NSApplicationDelegateAdaptor(TidyLifecycle.self) private var lifecycle
     @StateObject private var model=StateModel()
     var body:some Scene {
         Window("Tidy",id:"main"){
             MainView(m:model).tint(accent).preferredColorScheme(.dark)
+                .onAppear{lifecycle.model=model}
         }.windowStyle(.hiddenTitleBar).defaultSize(width:1200,height:684)
         .commands{
             CommandMenu("Storage"){

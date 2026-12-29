@@ -11,6 +11,10 @@ sed -i '' '/^@main struct Tidy/,$d' "$work/src/Shell.swift"
 cp Tests/Profile.swift Tests/Metrics.h "$work/src/"
 echo '#include "Metrics.h"' >> "$work/src/Engine.h"
 ditto -x -k "$src/Art/Motion.zip" "$work/TidyProbe.app/Contents/Resources"
+if [[ -f BuildTools/PrepareMotion.swift ]]; then
+    swiftc -O -module-cache-path "$work/modules" BuildTools/PrepareMotion.swift -o "$work/prepare-motion"
+    "$work/prepare-motion" "$work/TidyProbe.app/Contents/Resources/Motion"
+fi
 cp "$src/BuildTools/Info.plist" "$work/TidyProbe.app/Contents/Info.plist"
 plutil -replace CFBundleIdentifier -string local.manish.TidyProbe "$work/TidyProbe.app/Contents/Info.plist"
 plutil -replace CFBundleExecutable -string TidyProbe "$work/TidyProbe.app/Contents/Info.plist"

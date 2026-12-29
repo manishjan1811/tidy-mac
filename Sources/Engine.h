@@ -33,3 +33,6 @@ STIndex *st_refresh(STIndex *old,const char *path,STProgress callback,void *cont
 bool st_tracked(STIndex *s);
 bool st_save_patch(STIndex *,const char *base,const char *output,const char *root,int64_t stamp);
 STIndex *st_load_patch(const char *base,const char *input,const char *root,int64_t *stamp);
+
+// Restore XOR-predicted rows of a tightly packed RGBA8 Metal texture.
+void tidy_restore_rgba(void *pixels, uint32_t side);

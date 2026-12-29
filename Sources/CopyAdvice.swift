@@ -8,7 +8,7 @@ enum CopyAdvice:Equatable {
         case .keep:return "Keep this copy"
         case .candidate:return "Can move to Trash"
         case .review:return "Review first"
-        case .blocked:return "Protected"
+        case .blocked:return "Move unavailable"
         case .moved:return "Moved to Trash"
         }
     }
@@ -72,6 +72,9 @@ extension StateModel {
         if wasMoved(i,s){return .moved}
         if protectedCopy[i]==i {return .keep}
         if let block {return .blocked(block)}
+        if s.nodes[i].file,protectedCopy[i]==nil,let (area,_)=Storage.folderArea(s.path(i)),area == .scratch || area == .cache {
+            return .review("Temporary and cache files can hold active work. Close the owner, check the preview and confirm only if this file is no longer needed.")
+        }
         if s.nodes[i].dir {
             let area=Storage.folderArea(s.path(i))?.0
             if area == .scratch || area == .cache {return .review("This may include unsaved work, offline data or active builds. Quit the owner first. Tidy checks contents and open handles before moving the folder.")}

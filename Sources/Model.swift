@@ -29,6 +29,27 @@ final class StateModel: ObservableObject {
         }
     }
     @Published var restoring=false
+    // Reading the previous index must not replace the launch artwork or
+    // suspend the display link. A live scan and a pending move still do.
+    var suspendArtwork:Bool {scanning || background || duplicateRunning || comparingCopy || cacheBusy || checkingBatch}
+    private var historyLoading=false
+    private var pendingReadings=[Sample]()
+    @Published var moveNotice:String?
+    private var noticeExpiry:DispatchWorkItem?
+    func notifyMove(_ count:Int){
+        noticeExpiry?.cancel()
+        moveNotice=count==1 ? "Moved 1 item to Trash":"Moved "+countText(count)+" items to Trash"
+        let expiry=DispatchWorkItem{[weak self] in self?.moveNotice=nil}
+        noticeExpiry=expiry
+        DispatchQueue.main.asyncAfter(deadline:.now()+4,execute:expiry)
+    }
+    func stopForQuit(){
+        timer?.invalidate();timer=nil
+        watch.stopForQuit()
+        scanControl?.stop();restoreControl?.stop();queryControl?.stop()
+        worker?.stop();duplicateControl?.stop()
+        searchWork?.cancel();noticeExpiry?.cancel();dismissPreview()
+    }
     @Published var enriching=false
     @Published var cacheWarning=""
     @Published var refreshSummary:RefreshSummary?
@@ -61,6 +82,7 @@ final class StateModel: ObservableObject {
     @Published var scanOrigin=Hub.home
     private var lastHubChange:TimeInterval = -10
     private(set) var rapidNavigation=false
+    private(set) var travel:CGFloat=1
     @Published var lastScan:Date?
     @Published var receipts=TrashReceipt.load()
     @Published var mapMode="Tiles"
@@ -207,13 +229,43 @@ final class StateModel: ObservableObject {
         return nil
     }
     var running:Bool {checkingBatch || restoring || savingIndex || scanning || background || duplicateRunning || comparingCopy || cacheBusy}
+    var moveWait:String? {
+        if restoring {return "Opening your saved scan…"}
+        if savingIndex {return "Saving the current scan…"}
+        if background || scanning {return "Wait for the storage scan to finish."}
+        if duplicateRunning || comparingCopy {return "Comparing file contents…"}
+        if cacheBusy || checkingBatch {return "Checking the current selection…"}
+        return nil
+    }
     init(){
-        do{
-            history=try Journal().load().map{$0.withTempFamilies()}
-            refreshGrowth()
-            if !history.isEmpty {reportURL=try Journal().report(history)}
-            if let migration {autoError=migration}
-        }catch{autoError=error.localizedDescription;historyError=true}
+        if let migration {autoError=migration}
+        if !AccessStatus.fixture {
+            historyLoading=true
+            let window=days
+            DispatchQueue.global(qos:.utility).async{[weak self] in
+                do {
+                    let journal=Journal()
+                    let samples=try journal.load().map{$0.withTempFamilies()}
+                    let comparison=Comparison(samples,days:window)
+                    let report=try journal.report(samples,reuseIfCurrent:true)
+                    DispatchQueue.main.async{[weak self] in
+                        guard let self else{return}
+                        self.history=samples
+                        if self.days==window {self.applyComparison(comparison)} else {self.refreshGrowth()}
+                        self.reportURL=report
+                        self.historyLoading=false
+                        let queued=self.pendingReadings
+                        self.pendingReadings=[]
+                        for sample in queued {self.record(sample)}
+                    }
+                }catch{
+                    DispatchQueue.main.async{[weak self] in
+                        self?.historyLoading=false;self?.historyError=true
+                        self?.autoError=error.localizedDescription
+                    }
+                }
+            }
+        }
         if CommandLine.arguments.contains("--rebuild-index") {
             DispatchQueue.main.async { self.start(dataRoot,then:.dashboard,force:true) }
         } else if CommandLine.arguments.contains("--initial-mac-scan") && recents.isEmpty {
@@ -367,6 +419,7 @@ final class StateModel: ObservableObject {
         }
         if request.page.hub != req.page.hub {
             let now=ProcessInfo.processInfo.systemUptime
+            travel=(Hub.allCases.firstIndex(of:request.page.hub) ?? 0) > (Hub.allCases.firstIndex(of:req.page.hub) ?? 0) ? 1:-1
             rapidNavigation=now-lastHubChange<0.285
             lastHubChange=now
         }
@@ -432,6 +485,7 @@ final class StateModel: ObservableObject {
     func permissions(){
         guard selected==nil,!scanning else{return}
         dismissPreview()
+        accessStatus.check()
         accessPresented=true
     }
     func blocked(_ s:Storage,_ i:Int)->String? {
@@ -439,20 +493,19 @@ final class StateModel: ObservableObject {
         if protectedPath(s.path(i)){return "This location overlaps a protected path."}
         if s.cloudSpans.contains(where:{$0.overlaps(i..<Int(s.nodes[i].end))}) {return "Synced contents are Finder-only."}
         if wasMoved(i,s){return "Already moved to Trash."}
-        if !s.nodes[i].dir,let item=WorkspaceFolder.parts(s.path(i)),item.name.hasPrefix("mj-pico") || item.name.hasPrefix(watch.prefix){return "Tracked temp file. Review the containing workspace in Processes."}
+        if let location=Storage.folderArea(s.path(i)),location.0 == .cache {
+            let identifier=String(s.path(i).dropFirst(location.1.count+1).split(separator:"/").first ?? "")
+            if identifier.contains("."),NSRunningApplication.runningApplications(withBundleIdentifier:identifier).contains(where:{!$0.isTerminated}) {
+                return "Quit the app using this cache, then review it again."
+            }
+        }
+        if watch.folders.contains(where:{overlaps($0.path,s.path(i)) && watch.label($0)=="In use"}) {return "An active workspace overlaps this location."}
         if let issue=duplicateBlock(s,i){return issue}
         if let a=analysis,a.leftovers.contains(i){return "Review in Finder. An unmatched identifier may belong to another app."}
         if s.nodes[i].dir {
             let span=i..<Int(s.nodes[i].end)
-            if let (_,root)=Storage.folderArea(s.path(i)),Storage.cacheRoots.contains(root) {
-                let name=String(s.path(i).dropFirst(root.count+1).split(separator:"/").first ?? "")
-                if name.contains("."),NSRunningApplication.runningApplications(withBundleIdentifier:name).contains(where:{!$0.isTerminated}) {
-                    return "Quit the app using this cache, then review it again."
-                }
-            }
             if protectedCopy.keys.contains(where:span.contains){return "This folder contains compared files. Review each duplicate separately to keep a reference copy."}
             if moved.contains(where:span.contains){return "Items in this folder were moved. Refresh the scan first."}
-            if watch.folders.contains(where:{overlaps($0.path,s.path(i)) && watch.label($0)=="In use"}) {return "An active workspace overlaps this folder."}
             if s.cacheTarget(i) != nil {return s.restored ? "Refresh the scan before moving an entire cache folder.":nil}
             return s.folderBlock(i)
         }
@@ -469,12 +522,16 @@ final class StateModel: ObservableObject {
 
 extension StateModel {
     func refreshGrowth(){
-        comparison=Comparison(history,days:days)
+        applyComparison(Comparison(history,days:days))
+    }
+    private func applyComparison(_ result:Comparison){
+        comparison=result
         growthDeltas=Dictionary(comparison.lines.compactMap{r in r.delta.map{(r.id,$0)}},uniquingKeysWith:{a,_ in a})
         growthLimit=50
     }
     func record(_ point:Sample){
         guard !historyError else{return}
+        if historyLoading {pendingReadings.append(point);return}
         let journal=Journal()
         history=Journal.keep(history+[point.withTempFamilies()])
         free=point.free
@@ -493,7 +550,7 @@ extension StateModel {
         checkSpace()
         if ProcessInfo.processInfo.isLowPowerModeEnabled && (UserDefaults.standard.object(forKey:"pauseOnLowPower") as? Bool ?? true) {return}
         let prev=max(history.last?.date ?? .distantPast,lastAttempt)
-        guard !accessPresented,!accessStatus.restarting,!legacyRunning(),interval>0,!historyError,!running,selected==nil,Date().timeIntervalSince(prev)>=Double(interval*3600) else{return}
+        guard !historyLoading,!accessPresented,!accessStatus.restarting,!legacyRunning(),interval>0,!historyError,!running,selected==nil,Date().timeIntervalSince(prev)>=Double(interval*3600) else{return}
         background=true;bgCount=0;lastAttempt=Date()
         let c=ScanControl(),watched=pins
         worker=c

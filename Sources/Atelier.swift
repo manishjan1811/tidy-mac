@@ -9,8 +9,8 @@ enum Atelier {
     // poster, and the system may evict cached images under memory pressure.
     private static let images:NSCache<NSString,CGImage> = {
         let c=NSCache<NSString,CGImage>()
-        c.totalCostLimit=10*1024*1024
-        c.countLimit=12
+        c.totalCostLimit=44*1024*1024
+        c.countLimit=22
         return c
     }()
     static func still(_ hub:Hub,thumbnail:Bool=false)->CGImage? {
@@ -34,6 +34,8 @@ enum Atelier {
 struct Sculpture:NSViewRepresentable {
     let hub:Hub
     var suspended=false
+    var travel:CGFloat=0
+    var rapid=false
     @AppStorage("motionAllowed") var motionAllowed=true
     @Environment(\.accessibilityReduceMotion) private var reduced
     func makeNSView(context:Context)->RenderSurface {
@@ -42,7 +44,7 @@ struct Sculpture:NSViewRepresentable {
         return v
     }
     func updateNSView(_ view:RenderSurface,context:Context){
-        view.configure(hub:hub,enabled:motionAllowed && !reduced && !suspended)
+        view.configure(hub:hub,enabled:motionAllowed && !reduced && !suspended,travel:travel,rapid:rapid)
     }
     static func dismantleNSView(_ view:RenderSurface,coordinator:()){
         view.stop()
@@ -85,7 +87,7 @@ struct LightField:View {
         ZStack{
             LinearGradient(colors:[c[0],c[2]],startPoint:.topLeading,endPoint:.bottomTrailing)
             RadialGradient(colors:[c[1],.clear],center:UnitPoint(x:0.27,y:0.06),startRadius:0,endRadius:w*0.57)
-            RadialGradient(colors:[c[1].opacity(0.87),.clear],center:UnitPoint(x:0.02,y:0.78),startRadius:0,endRadius:h*0.85)
+            RadialGradient(colors:[c[1].opacity(0.77),.clear],center:UnitPoint(x:0.02,y:0.78),startRadius:0,endRadius:h*0.85)
             RadialGradient(colors:[c[1].opacity(cornerOpacity),.clear],center:UnitPoint(x:0.88,y:1.08),startRadius:0,endRadius:h*0.94)
             RadialGradient(colors:[c[5].opacity(detailed ? 0.08:0.36),.clear],center:UnitPoint(x:1,y:0),startRadius:0,endRadius:w*0.46)
             RadialGradient(colors:[c[3],c[3].opacity(0.55),.clear],center:focus,startRadius:0,endRadius:min(w*0.35,h*0.63))
@@ -197,7 +199,7 @@ private struct HaloStyle:ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration:Configuration)->some View{
         let c=hub.colors
-        let face=hub == .home ? [Color(rgb:0xE320ED),Color(rgb:0xA109C6),Color(rgb:0x8809A5)]:[c[3],c[5],c[5]]
+        let face=hub == .home ? [Color(rgb:0xFB18F9),Color(rgb:0xB506C7),Color(rgb:0x81009D)]:[c[3],c[5],c[5]]
         let lit=hover && enabled
         let pressed=configuration.isPressed
         configuration.label
@@ -245,7 +247,7 @@ struct MainScene:View{
     @AppStorage("motionAllowed") var motionAllowed=true
     @Environment(\.accessibilityReduceMotion) private var reduced
     var animateDetails:Bool {
-        motionAllowed && !reduced && !m.running && !m.rapidNavigation && !ProcessInfo.processInfo.isLowPowerModeEnabled &&
+        motionAllowed && !reduced && !m.suspendArtwork && !m.rapidNavigation && !ProcessInfo.processInfo.isLowPowerModeEnabled &&
             ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue
     }
     @StateObject private var placement=ButtonPlacement()
@@ -333,16 +335,20 @@ struct MainScene:View{
                         .padding(.bottom,inside ? 115:77)
                 }else{
                 HStack(spacing:0){
-                    Sculpture(hub:hub,suspended:m.running || m.selected != nil || m.message != nil || m.previewURL != nil || m.accessPresented)
+                    Sculpture(hub:hub,suspended:m.suspendArtwork || m.selected != nil || m.message != nil || m.previewURL != nil || m.accessPresented,travel:m.travel,rapid:m.rapidNavigation)
                         .frame(width:side,height:side).shadow(color:.black.opacity(0.22),radius:14,y:12)
                         .frame(width:column).accessibilityHidden(true)
-                    ViewThatFits(in:.vertical){
-                        details.fixedSize(horizontal:false,vertical:true)
-                        ScrollView{details}
-                    }.frame(width:column,alignment:.leading)
-                        .id(hub)
-                        .transition(.asymmetric(insertion:.opacity.combined(with:.offset(y:5)),removal:.opacity))
-                        .animation(animateDetails ? .easeOut(duration:0.18):nil,value:hub)
+                    ZStack(alignment:.leading){
+                        ViewThatFits(in:.vertical){
+                            details.fixedSize(horizontal:false,vertical:true)
+                            ScrollView{details}
+                        }.frame(width:column,alignment:.leading)
+                         .id(hub)
+                         .transition(.asymmetric(
+                            insertion:.opacity.combined(with:.offset(y:m.travel*(m.rapidNavigation ? 40:94))),
+                            removal:.opacity.combined(with:.offset(y: -m.travel*65))))
+                    }.animation(motionAllowed && !reduced && !m.suspendArtwork && !ProcessInfo.processInfo.isLowPowerModeEnabled ?
+                                .timingCurve(0.18,0.82,0.26,1,duration:m.rapidNavigation ? 0.19:0.36):nil,value:hub)
                 }.frame(width:geo.size.width,height:height-72)
                     .padding(.bottom,72)
                     footer.frame(height:38).padding(.bottom,inside ? 27:19)
@@ -350,7 +356,7 @@ struct MainScene:View{
                 let blocked=m.selected != nil || m.message != nil || m.accessPresented
                 Color.clear.frame(width:layout.diameter,height:layout.diameter)
                     .background {
-                        Ambience(kind:.halo(hub),paused:m.running || blocked)
+                        Ambience(kind:.halo(hub),paused:m.suspendArtwork || blocked)
                             .frame(width:layout.diameter*3.80,height:layout.diameter*2.65)
                             .offset(y:-layout.diameter*0.34)
                     }.allowsHitTesting(false).accessibilityHidden(true)

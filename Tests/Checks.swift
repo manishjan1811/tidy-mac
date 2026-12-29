@@ -62,7 +62,8 @@ import Darwin
         let links=s.query(Request(page:.gaps,placeholders:true),c)
         precondition(links.isEmpty)
         print("PASS • all category rollups, owner totals, filters, AI, temp, Trash and dependencies")
-        for x in [session,trash,active,pack,hard,node] {precondition(s.trashBlock(id(x)) != nil)}
+        precondition(s.trashBlock(id(active))==nil && !s.isIdea(s.nodes[id(active)]))
+        for x in [session,trash,pack,hard,node] {precondition(s.trashBlock(id(x)) != nil)}
         print("Aged fixture:",s.trashBlock(i) ?? "eligible")
         precondition(s.trashBlock(i)==nil)
         try Data("changed".utf8).write(to:f)

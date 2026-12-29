@@ -1,10 +1,10 @@
 import Foundation
 import Darwin
 
-// One bounded, on-demand check. Only the matching process name is returned.
+// One bounded, on-demand check for both files and directories. Only the matching process name is returned.
 // Never run per list row or store a list of unrelated open paths.
 enum FolderUse {
-    static let unknown="Couldn’t verify open files. Close the owner and retry before moving this folder."
+    static let unknown="Couldn’t verify open files. Close the owner and retry before moving this item."
     static func issues(_ roots:[String])->[String:String] {
         guard !roots.isEmpty else{return [:]}
         let p=Process(),pipe=Pipe()
@@ -63,5 +63,19 @@ enum FolderUse {
             }
         }
         return found ? result:nil
+    }
+}
+
+// A batch is serialized. Reuse a recent check across small files only.
+// Folders always receive a fresh, post-validation snapshot.
+final class MoveActivity {
+    private var checked:TimeInterval = -10
+    private var busy=[String:String]()
+    func check(_ path:String,all:@autoclosure ()->[String],force:Bool)->String? {
+        if force || ProcessInfo.processInfo.systemUptime-checked>0.75 {
+            busy=FolderUse.issues(all())
+            checked=ProcessInfo.processInfo.systemUptime
+        }
+        return busy[path]
     }
 }

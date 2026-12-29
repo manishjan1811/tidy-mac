@@ -113,9 +113,9 @@ extension StateModel {
                     problems[id]="Contents changed or include protected, hidden, linked, synced or unreadable items. Review this folder separately."
                 }
             }
-            let folders=snapshot.filter{s.nodes[$0].dir && problems[$0]==nil}
-            let use=FolderUse.issues(folders.map(s.path))
-            for id in folders {problems[id]=use[s.path(id)]}
+            let targets=snapshot.filter{problems[$0]==nil}
+            let use=FolderUse.issues(targets.map(s.path))
+            for id in targets {problems[id]=use[s.path(id)]}
             DispatchQueue.main.async{
                 self.checkingBatch=false
                 if self.storage===s && self.batchOpen {self.batchIssues.merge(problems){original,_ in original}}
@@ -143,8 +143,10 @@ extension StateModel {
                 saveLists()
             }
             let result="Moved \(completed) of \(ordered.count) to Trash."
-            message=result+" "+(problem ?? "Use Put Back in Finder to restore items where available. Refresh to update totals. Trash was not emptied.")
+            if let problem {message=result+" "+problem}
+            else {notifyMove(completed)}
         }
+        let activity=MoveActivity()
         func next(){
             if completed==ordered.count {finish(nil);return}
             let i=ordered[completed]
@@ -153,7 +155,7 @@ extension StateModel {
                 if s.nodes[i].dir {valid=s.verifyTree(i,cache:s.cacheTarget(i) != nil)}
                 else if let ref=refs[i] {valid=(try? DuplicateCheck.equal(s,ref,i,ScanControl(),expected:versions))==true}
                 else {valid=s.trashBlock(i)==nil}
-                let use = valid && s.nodes[i].dir ? FolderUse.issues([s.path(i)])[s.path(i)]:nil
+                let use = valid ? activity.check(s.path(i),all:ordered.map(s.path),force:s.nodes[i].dir):nil
                 DispatchQueue.main.async {
                     if let why=use {finish(why);return}
                     guard valid,self.storage===s,self.protectedCopy[i]==refs[i],self.blocked(s,i)==nil else{

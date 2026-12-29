@@ -4,7 +4,7 @@ import QuartzCore
 
 // Decoration lives entirely in the compositor. It never updates the scan model.
 struct Ambience:NSViewRepresentable {
-    enum Kind:Equatable {case sky,halo(Hub)}
+    enum Kind:Equatable {case sky,halo(Hub),field(Hub)}
     let kind:Kind
     let paused:Bool
     @AppStorage("motionAllowed") private var motion=true
@@ -168,6 +168,13 @@ final class Atmosphere:NSView {
             mask.colors=[NSColor.clear.cgColor,NSColor.white.cgColor,NSColor.white.cgColor,NSColor.clear.cgColor]
             mask.locations=[0,0.24,0.67,0.96]
             layer.mask=mask
+        case .field(let hub):
+            layer.mask=nil
+            guard play else{return}
+            let tone=NSColor(hub.colors[3]).usingColorSpace(.sRGB) ?? .purple
+            let fill=NSColor(hub.colors[1]).usingColorSpace(.sRGB) ?? .blue
+            light(tone,0.30,0.92,1.22,0.23,14.8,[at(0.32,0.44),at(0.5,0.58),at(0.35,0.16),at(0.2,0.66)])
+            light(fill,0.34,1.14,1.42,-0.17,18.6,[at(0.87,0.17),at(0.71,0.96),at(0.3,0.79),at(0.61,0.29)])
         case .sky:
             layer.mask=nil
             guard play else{return}

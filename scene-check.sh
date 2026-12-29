@@ -13,6 +13,10 @@ if [ -d Motion ]; then
 else
   ditto -x -k Art/Motion.zip "$work/probe.app/Contents/Resources"
 fi
+if [[ -f BuildTools/PrepareMotion.swift ]]; then
+    swiftc -O -module-cache-path "$work/modules" BuildTools/PrepareMotion.swift -o "$work/prepare-motion"
+    "$work/prepare-motion" "$work/probe.app/Contents/Resources/Motion"
+fi
 cp BuildTools/Info.plist "$work/probe.app/Contents/Info.plist"
 plutil -replace CFBundleIdentifier -string local.manish.TidySceneTest "$work/probe.app/Contents/Info.plist"
 clang -O2 -mmacosx-version-min=14 -c "$work/src/Engine.c" -o "$work/engine.o"

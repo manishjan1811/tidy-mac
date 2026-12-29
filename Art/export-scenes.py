@@ -21,8 +21,8 @@ for i,(key,name) in enumerate([
     studio['badge'].__globals__['sc']=s
     if key=='home':studio['overview']()
     else:studio['badge'](key)
-    s.render.resolution_x=s.render.resolution_y=1152 if key=='home' else 896
-    s.cycles.samples=20
+    s.render.resolution_x=s.render.resolution_y=1280 if key=='home' else 1024
+    s.cycles.samples=24
     s.cycles.seed=17
     s.cycles.max_bounces=4
     s.render.filepath='//renders/'+key+'.png'

@@ -24,7 +24,7 @@ sc.render.resolution_x=sc.render.resolution_y=int(os.environ.get("SIDE","760"))
 sc.render.resolution_percentage=100
 sc.render.image_settings.file_format='PNG';sc.render.image_settings.color_mode='RGBA'
 sc.view_settings.view_transform='AgX'
-sc.view_settings.look='AgX - Medium High Contrast'
+sc.view_settings.look='AgX - Punchy'
 sc.view_settings.exposure=-0.48
 sc.world=bpy.data.worlds.new('Light tent');sc.world.use_nodes=True
 sc.world.node_tree.nodes.get('Background').inputs[0].default_value=(.48,.41,.77,1)
@@ -162,45 +162,9 @@ def tidy_mark(parent,loc,k):
     bead((-.82,0,-.488),.068,pearl,mark)
     return mark
 
-def overview():
-    studio();camera((2.4,-18,6.0),(0,0,.16),6.24)
-    g=group('Tidy workstation',(-.1,.25,-.04),(0,0,-4))
-    body=group('Display',(0,0,.55),(4,-3,2),g)
-    slab('Monitor',4.58,3.04,.34,.34,(0,0,0),ice,body,.12)
-    slab('Inner seal',4.47,2.94,.095,.29,(0,-.166,.016),indigo,body,.042)
-    screen=mat('Sunset panel',['510483','B009AC','F42FA5','FF98D7'],.21,.13,.72)
-    slab('Screen',4.36,2.80,.061,.248,(0,-.22,.02),screen,body,.028)
-    # Three raised light paths track volume history on the glass.
-    for j,(color,offset) in enumerate([(pink,-.23),(indigo,-.44),(blue,-.69)]):
-        pts=[(x/40,-.247-j*.005,offset+.22*sin(x/30-.6)+.045*x/10) for x in range(-85,86)]
-        stroke('Wave',pts,.027 if j else .02,color,body)
-    tidy_mark(body,(0,-.386,.32),.866)
-    slab('Neck',1.08,1.32,.27,.17,(0,.15,-1.28),ice,g,.10)
-    base=slab('Foot',2.48,1.16,.16,.22,(0,-.03,-1.89),ice,g,.07);base.rotation_euler.x=pi/2
-    folder(-1.55,-.63,-1.22,1.03,g)
-    lens((1.50,-.9,-.68),g,1.17)
-    bead((-2.72,.35,1.56),.16,turq,g)
-    bead((-2.65,-.13,1.13),.076,white,g)
-    bead((2.49,.02,.41),.125,pink,g)
-    sparkle((1.87,.19,2.38),.25,glow,g)
-    sparkle((-1.79,-.35,2.595),.14,peach,g)
-    sparkle((-2.62,-.36,-.63),.18,glow,g)
-    # A fine raised edge catches the key as the display turns.
-    stroke('Display rim',[(x/40,-.26,1.365-.018*(x/80)**2) for x in range(-76,77)],.011,ice,body)
-    light((-1.7,-3.5,3.4),128,(1,.63,.87),3.3,.52)
-    # An illuminated inspection rail and three tiny floating file tokens.
-    rail=mat('Frosted highlight','F9F5FF',.22,.28,.62,lit=.42)
-    stroke('Edge glint',[(-1.82,-.262,1.31),(-.99,-.262,1.31)],.012,rail,body)
-    for i,(x,z,col,tilt) in enumerate([(-2.03,-.03,blue,-21),(-1.61,.13,pink,4),(-1.16,-.02,peach,20)]):
-        a=group('Token',(x,-.9,z),(-5,tilt,-3),g)
-        slab('Pearl frame',.48,.49,.096,.105,(0,0,0),white,a,.04)
-        slab('File tile',.397,.402,.04,.08,(0,-.052,0),col,a,.018)
-        if i==0:
-            for j in range(3):slab('Line',.246-j*.024,.036,.021,.014,(0,-.082,.085-.082*j),white,a,.009)
-        elif i==1:
-            extrude('Play',[(-.065,-.112),(-.065,.112),(.121,0)],.043,(0,-.086,0),white,a,.014)
-        else:sparkle((0,-.086,0),.118,white,a)
-    for i in range(2):bead((-.40+.29*i,-1,-1.81),.13 if not i else .09,[pink,turq][i],g)
+with open(os.path.join(root,'desk.py')) as model:
+    exec(compile(model.read(),'desk.py','exec'),globals())
+
 def crest(n,r,amp,phase=0):
     pts=[]
     for i in range(192):
@@ -236,78 +200,10 @@ def silhouette(key,r):
     n,amp,ph={'clean':(6,.012,0),'tools':(8,.038,0),'activity':(4,.08,pi)}[key]
     return crest(n,r,amp,ph)
 
-def badge(key):
-    studio();camera((3.2,-17,6.4),(0,0,0),5.32)
-    g=group(key,(0,0,0),(-39,-3,4))
-    palettes={'clean':['00391A','00852F','30DF59','BDFF9D'],'protect':['620033','BD0060','FF429A','FFADD9'],'growth':['8B2102','F55704','FF9609','FFE676'],'apps':['190689','1247FB','0EB8FE','83EEFF'],'files':['063863','018184','00CEBA','94FFF0'],'map':['220851','4823C3','8455FF','B9A5FF'],'cloud':['0D1770','0056D3','219DFF','6CEAFF'],'tools':['4B077B','9336D5','BC63E8','F5C6FF'],'activity':['332265','5F4DA7','8F7ED5','D7C4FF']}
-    pal=palettes[key]
-    core=mat(key+' enamel',pal,.23,.28,.60)
-    top=mat(key+' lacquer',pal,.21,.04,.65,.52)
-    trim=mat(key+' rim',pal[1:],.145,.58,.80,.16)
-    if key in ('protect','growth','apps','files','cloud'):
-        g.rotation_euler=[radians(v) for v in (-42,-2,5)]
-        if key=='growth':
-            g.location.z=-.07
-    for i,(r,depth,y,material,bevel) in enumerate([(2.00,.57,.16,core,.165),(1.998,.089,-.101,trim,.039),(1.97,.285,-.186,top,.136)]):
-        extrude(['Deep edge','Light seam','Glass face'][i],silhouette(key,r),depth,(0,y,0),material,g,bevel)
-    # The front softbox shapes the raised symbol without bleaching the lower glass.
-    keylight=next(o for o in sc.objects if o.type=='LIGHT' and o.location.x < -3 and o.location.y < -4)
-    keylight.visible_glossy=False
-    # Keep the raised mark separate from the bevel and its contact shadow.
-    if key=='clean':
-        h=group('Cleaning brush',(0,-.61,0),(0,19,0),g)
-        slab('Handle',.39,1.24,.35,.18,(0,0,.62),white,h,.13)
-        slab('Brush',1.83,.54,.36,.19,(0,0,.00),white,h,.12)
-        for j in range(7):
-            slab('Bristle',.232,.74,.29,.097,((j-3)*.254,0,-.56),[ice,white,white,white,white,white,ice][j],h,.083)
-        sparkle((-.94,-.54,.84),.34,glow,g);sparkle((-.51,-.54,1.12),.13,glow,g)
-    if key=='protect':
-        p=[(0,-1.18),(.23,-1.05),(.5,-.83),(.72,-.55),(.88,-.21),(.94,.17),(.94,.78),(.56,.86),(0,1.13),(-.56,.86),(-.94,.78),(-.94,.17),(-.88,-.21),(-.72,-.55),(-.5,-.83),(-.23,-1.05)]
-        extrude('Shield',p,.32,(0,-.53,.02),white,g,.111)
-        arrow([(-.48,-.73,.10),(-.14,-.73,-.21),(.48,-.73,.44)],.104,core,g)
-    if key=='growth':
-        for j,height in enumerate([.64,1.01,1.47]):
-            slab('Column',.43,height*.76,.31,.20,(-.72+.67*j,-.53,-.43+height*.38),white,g,.12)
-        arrow([(-1,-.53,.36),(-.46,-.53,.83),(-.03,-.53,.72),(.74,-.53,1.19)],.087,white,g)
-        arrow([(.26,-.53,1.19),(.74,-.53,1.19),(.70,-.53,.78)],.087,white,g)
-    if key=='apps':
-        for j in range(4):
-            h=group('Tile',(-.54+1.08*(j%2),-.56,.55-1.08*(j//2)),(0,16 if j==1 else 0,0),g)
-            slab('App',.9,.9,.30,.267,(0,0,0),white if j!=1 else ice,h,.122)
-            if j==1:sparkle((0,-.185,0),.214,blue,h)
-    if key=='files':
-        h=group('Project folder',(0,-.55,0),(0,4,0),g)
-        slab('Rear',2.18,1.38,.19,.19,(0,0,0),ice,h,.076)
-        slab('Tab',1.04,.48,.19,.13,(-.56,0,.635),ice,h,.065)
-        slab('Document',1.84,.94,.13,.09,(.08,-.15,.27),turq,h,.05)
-        slab('Pocket',2.19,1.23,.26,.202,(0,-.31,-.146),white,h,.112)
-        slab('Label',.53,.13,.06,.06,(.58,-.444,-.42),core,h,.029)
-    if key=='map':
-        for j,(start,end) in enumerate([(2,88),(91,202),(205,357)]):
-            pts=[(1.15*cos(radians(t)),1.15*sin(radians(t))) for t in range(start,end+1)]+[(.57*cos(radians(t)),.57*sin(radians(t))) for t in range(end,start-1,-1)]
-            extrude('Radial map',pts,.31,(0,-.535-.061*j,0),[turq,ice,white][j],g,.062)
-        bead((0,-.52,0),.291,white,g)
-    if key=='cloud':
-        # A continuous cloud silhouette, rounded at the sides.
-        pts=[(-.75,-.44),(.72,-.44)]
-        for start,ctrl1,ctrl2,end in [((.72,-.44),(1.39,-.42),(1.39,.53),(.75,.55)),((.75,.55),(.61,1.18),(-.22,1.34),(-.51,.71)),((-.51,.71),(-.82,.74),(-1.00,.53),(-1.00,.29)),((-1.00,.29),(-1.43,.08),(-1.21,-.44),(-.75,-.44))]:
-            for i in range(1,25):
-                a=i/24
-                pts.append(tuple(start[n]*(1-a)**3+3*ctrl1[n]*a*(1-a)**2+3*ctrl2[n]*a*a*(1-a)+end[n]*a**3 for n in range(2)))
-        pts.pop()
-        extrude('Cloud',pts,.415,(0,-.57,.05),white,g,.14)
-        for x in [-.45,.07,.59]:bead((x,-.54,-.73),.106,white,g)
-    if key=='tools':
-        for i in range(3):
-            slab('Switch rail',2.1,.19,.12,.09,(0,-.46,.72-i*.72),ice,g,.045)
-            bead(([-.446,.634,-.088][i],-.65,.72-i*.72),.259,white,g)
-    if key=='activity':
-        ring((0,-.52,0),1.09,.149,ice,g)
-        arrow([(0,-.62,.66),(0,-.62,0),(.50,-.62,-.21)],.115,white,g)
-        bead((0,-.64,0),.17,white,g)
-    # Wide strip light on the top bevel.
-    light((1.7,-4.7,3.3),156,(.81,.92,1),5.2,.82)
-    light((-5,.8,2.1),590,(.55,.88,1),1.9,.39)
+palettes={'clean':['00391A','00852F','30DF59','BDFF9D'],'protect':['620033','BD0060','FF429A','FFADD9'],'growth':['8B2102','F55704','FF9609','FFE676'],'apps':['190689','1247FB','0EB8FE','83EEFF'],'files':['063863','018184','00CEBA','94FFF0'],'map':['220851','4823C3','8455FF','B9A5FF'],'cloud':['0D1770','0056D3','219DFF','6CEAFF'],'tools':['4B077B','9336D5','BC63E8','F5C6FF'],'activity':['332265','5F4DA7','8F7ED5','D7C4FF']}
+with open(os.path.join(root,'optics.py')) as model:
+    exec(compile(model.read(),'optics.py','exec'),globals())
+
 if __name__=='__main__':
     for key in args:
         if key=='home':overview()

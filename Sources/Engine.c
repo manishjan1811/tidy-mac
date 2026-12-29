@@ -642,3 +642,15 @@ STIndex *st_load_patch(const char *base,const char *input,const char *root,int64
 bad:
     st_free(old);st_free(s);if(g)gzclose(g);return NULL;
 }
+
+void tidy_restore_rgba(void *pixels, uint32_t side) {
+    if (!pixels || side == 0 || side > 4096 || (side & 3)) return;
+    typedef uint8_t Block __attribute__((vector_size(16),aligned(1)));
+    Block *image = pixels;
+    const size_t columns = side / 4;
+    for (size_t y = 1; y < side; ++y) {
+        Block *current = image + y * columns;
+        const Block *previous = current - columns;
+        for (size_t x = 0; x < columns; ++x) current[x] ^= previous[x];
+    }
+}

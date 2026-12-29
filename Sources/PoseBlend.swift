@@ -3,6 +3,7 @@ import QuartzCore
 import CoreGraphics
 import Foundation
 import Accelerate
+import Compression
 
 // Continuous coordinates within a cell of Blender's real camera viewpoints.
 // At cell boundaries both neighbours agree on the shared edge.
@@ -54,6 +55,29 @@ final class PoseBlend {
         desc.colorAttachments[0].pixelFormat = .bgra8Unorm
         guard let state=try? gpu.makeRenderPipelineState(descriptor:desc) else{return nil}
         pipeline=state
+    }
+    /// Expand prepared, premultiplied scanlines into the Metal buffer itself.
+    /// A failed read falls back to the signed WebP source for the same angle.
+    func prepared(_ pose:Viewpoint,hub:Hub,edge:Int)->MTLTexture? {
+        let count=edge*edge*4
+        guard let input=Atelier.dir?.appendingPathComponent(pose.filename(hub)+".tfx"),
+              let data=try? Data(contentsOf:input,options:.mappedIfSafe),!data.isEmpty,
+              data.count<=count+count/128+4096,
+              let buffer=device.makeBuffer(length:count,options:.storageModeShared) else{return nil}
+        let pixels=buffer.contents()
+        let n=data.withUnsafeBytes{src in
+            compression_decode_buffer(pixels.assumingMemoryBound(to:UInt8.self),count,
+                src.baseAddress!.assumingMemoryBound(to:UInt8.self),src.count,nil,COMPRESSION_LZ4_RAW)
+        }
+        guard n==count else{return nil}
+        tidy_restore_rgba(pixels,UInt32(edge))
+        let descriptor=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.rgba8Unorm,width:edge,height:edge,mipmapped:false)
+        descriptor.storageMode = .shared
+        descriptor.usage = .shaderRead
+        if let texture=buffer.makeTexture(descriptor:descriptor,offset:0,bytesPerRow:edge*4) {return texture}
+        guard let texture=device.makeTexture(descriptor:descriptor) else{return nil}
+        texture.replace(region:MTLRegionMake2D(0,0,edge,edge),mipmapLevel:0,withBytes:pixels,bytesPerRow:edge*4)
+        return texture
     }
     func upload(_ image:CGImage,edge:Int)->MTLTexture? {
         let descriptor=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.rgba8Unorm,width:edge,height:edge,mipmapped:false)

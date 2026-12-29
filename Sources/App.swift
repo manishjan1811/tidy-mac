@@ -470,7 +470,8 @@ struct Inspector:View {
                 Button("Show in Finder"){m.reveal(i)}
                 Spacer()
                 if n.dir && n.issue==0 && !n.cloud && !n.mount {Button("Explore"){m.selected=nil;m.open(i)}.buttonStyle(.borderedProminent)}
-                Button("Move to Trash…",role:.destructive){m.confirm=true}.disabled(reason != nil || m.running).help(reason ?? "Review before moving")
+                if reason==nil,let waiting=m.moveWait {ProgressView().controlSize(.small).help(waiting)}
+                Button("Move to Trash…",role:.destructive){m.confirm=true}.disabled(reason != nil || m.running).help(reason ?? m.moveWait ?? "Review before moving")
             }
         }.padding(24).frame(width:740)
         .alert(n.dir ? "Move this folder and all its contents to Trash?" : "Move this file to Trash?",isPresented:$m.confirm){

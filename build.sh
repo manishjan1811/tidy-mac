@@ -18,6 +18,9 @@ while read -r name; do
   test -s "$src/$name" || { echo "Missing artwork $name"; exit 1; }
   cp "$src/$name" "$app/Contents/Resources/Motion/"
 done < "$work/manifest"
+swiftc -O -module-cache-path "$cache" BuildTools/PrepareMotion.swift -o "$work/prepare-motion"
+"$work/prepare-motion" "$app/Contents/Resources/Motion"
+test "$(find "$app/Contents/Resources/Motion" -name '*.tfx' | wc -l)" -eq 504
 cp BuildTools/Info.plist "$app/Contents/Info.plist"
 mkdir -p "$work/src"
 cp Sources/* "$work/src/"

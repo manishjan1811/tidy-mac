@@ -81,16 +81,23 @@ final class AccessStatus:ObservableObject {
         guard !Self.fixture else{return}
         checkID+=1
         let token=checkID
+        if disk != .readable {disk=nil}
         DispatchQueue.global(qos:.utility).async{
-            let result=DirectoryAccess.protectedFolders()
+            var result=DirectoryAccess.protectedFolders()
+            if result != .readable {
+                // The OS can settle a new grant after the first launch probe.
+                Thread.sleep(forTimeInterval:0.4)
+                result=DirectoryAccess.protectedFolders()
+            }
+            let verified=result
             DispatchQueue.main.async{
                 guard self.checkID==token else{return}
-                self.disk=result
-                if result == .readable {
+                self.disk=verified
+                if verified == .readable {
                     self.needsReview=false
                     if !self.waiting {UserDefaults.standard.removeObject(forKey:Self.pendingKey)}
                 }
-                completion?(result)
+                completion?(verified)
             }
         }
         UNUserNotificationCenter.current().getNotificationSettings{ settings in

@@ -37,7 +37,7 @@ struct MenuControls:View {
         if m.running {Text("Working…")}
         else {Button("Update Mac data"){show(.home);m.start(dataRoot)}}
         Divider()
-        Button("Quit Tidy"){NSApplication.shared.terminate(nil)}.keyboardShortcut("q")
+        Button("Quit Tidy"){NSApplication.shared.terminate(nil)}
     }
 }
 struct GrowthLink:View {

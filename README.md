@@ -1,4 +1,20 @@
-# Tidy 7.0.1 • Design 02
+# Tidy 7.1 • Design 02
+
+## Launch and manual review
+
+The initial scene and pointer response are independent of reading the last index. History and the weekly report load on a worker queue. The menu bar uses the normal system Quit command. Quit stops previews, timers and scan callbacks. A confirmed move or index write is allowed to finish. A successful move displays a short status message and keeps its Activity receipt. Errors still require attention.
+
+Open **Files → File explorer**. Click a file, press Space to check it, then use Move to Trash… or check several items and choose Review selection. A move is always manual. File age determines cleanup suggestions, not whether you can review a local file yourself. Tidy supports regular files you own in eligible home folders, inactive temp and cache paths, user logs and eligible local external drives. Close the application using an item before moving it. Recent data can include unsaved work. Tidy checks open handles and the on-disk identity before an explicitly confirmed move. A successful check cannot discover every future project dependency.
+
+A user-added rule is reversible under **All tools → Protection**. A disabled action can also mean a cloud path, project marker, package, locked file, system area, hard link, incomplete scan, changed identity or retained duplicate. Inspect the reason before acting. The app does not bypass macOS permissions.
+
+## Rendering
+
+The desktop is a Blender composition of a tapered pink monitor, pedestal, hinged wiper, hollow jar, decorated biscuit tokens and a cable with individual bulbs. Each other module uses a coloured well, inset pearl symbol and continuous curved clear face. A single offline grade applies to every viewpoint. The editable model is in Art/Tidy Studio.blend. Art/desk.py and Art/optics.py define the two rigs. Art/Finish.swift applies the final grade during packing.
+
+Motion textures are prepared at build time. The signed app includes the original WebP views plus losslessly packed sRGB, premultiplied GPU upload data. The previous-row transform is reversible and the packer verifies every buffer before signing. On demand the app reads only the needed angles into a bounded Metal cache. A missing or invalid texture falls back to the original WebP. The desktop uses 832 px motion views and a 1280 px poster. Other symbols have 704 px motion views and 1024 px posters. No image-generation service or runtime Blender dependency is used.
+
+
 
 ## Phase 3 · Artwork, motion and manual cleanup
 
@@ -21,7 +37,7 @@ Choose **Tidy → Settings… → Appearance** (⌘,) to switch between **Light 
 - **Select** — In File explorer, click checkboxes, ⌘-click individual rows or Shift-click a range on the current page. A selected parent includes its descendants once. Select page is limited to the displayed page in the light layout. Review selection lists paths across the current scan, including other pages and filters. Cancel leaves files in place.
 - **Inspect** — Focus a row, press Space to preview a resident file, ↑ or ↓ to change files, Esc to close, Return for full details. Double-click folders to enter. In Light review, expand a folder in place with its chevron. After 80 immediate children or four inline levels, use Explore to open the full paged list.
 - **Move a folder** — Select the folder or open it in File explorer. Right-click → Move to Trash… or use Review selection → Move to Trash… and confirm. System and container roots stay protected. Moving a folder includes its contents. Review app references and backups first. Moving several items is sequential. Tidy stops on failure and reports how many succeeded. Use Finder → Trash → Put Back where available.
-- **Safety** — Tidy rechecks eligible local subfolders in Downloads, Movies, Music, Pictures, Documents and Desktop. It blocks protected paths, recognised synced or packaged content, known projects, hard links, symbolic links, incomplete trees, unavailable entries, compared copies within folders and changed contents. A manual folder review has no blanket age cutoff. Build suggestions and individual temporary files still have separate age rules. Detection cannot establish whether every app depends on a path.
+- **Safety** — Tidy rechecks eligible local subfolders in Downloads, Movies, Music, Pictures, Documents and Desktop. It blocks protected paths, recognised synced or packaged content, known projects, hard links, symbolic links, incomplete trees, unavailable entries, compared copies within folders and changed contents. A manual folder review has no blanket age cutoff. Build suggestions still have separate age rules. Detection cannot establish whether every app depends on a path.
 - **Comparison** — Opt in under Exact duplicates. Search groups by filename or path and filter by media, archives or selection. Select suggested extras, oldest or newest eligible extras per group. The reference stays locked. A byte match does not prove a file is disposable.
 - **Tools** — The light layout provides a category list, scope bar and pinned actions. File queries support sort direction, kinds, allocated-size thresholds and modified-age filters. Other tools keep their dedicated controls, including process evidence, growth windows, scan history, coverage and read-only snapshots. Star a tool to move it to the top of the gallery.
 
@@ -32,7 +48,11 @@ Mac overview, Cleanup, Protection, Growth, Applications, Files, Storage map and 
 
 Pause waits at worker checkpoints. Resume continues that job. Stop asks whether to discard it and keeps the prior completed index. Retry begins a new attempt. The arc is indeterminate during traversal and measures the current pass during indexing or analysis. Growth uses Mac data history, even while viewing a smaller location. Protection shows access gaps and workspace safeguards. Cloud data is limited to local metadata. Exact duplicates still require a separate file comparison.
 
-### Restore 6.1
+### Private release archive
+
+Use ./assemble-release.sh after checking out this branch to reconstruct the signed Tidy.zip from the Release directory. The script verifies SHA-256 before writing the final archive. The larger file is stored in parts to stay within Git hosting limits. The editable Blender source and Art/Motion.zip are sufficient for a fresh local build using ./build.sh. See [Phase 4 checks](Phase-4.md) for the measurement method.
+
+### Restore 7.0.1
 
 Finish active work, then run `./rollback.sh` in this folder. It checks the tagged ZIP checksum and signature, requests a normal quit of the installed Tidy, switches a clean checkout to the baseline tag and reopens the prior app. Uncommitted changes stop the rollback. The Phase 1 branch remains available. Saved scans live outside the checkout. macOS may prompt again for permissions after changing builds. Run `./rollback.sh --check` for verification without switching versions. To use only the earlier visual layout, switch Appearance instead.
 
@@ -171,7 +191,7 @@ Growth is sampled. Short-lived files between scans can be missed. History priori
 4. **Explorer** opens each folder and includes hidden names. Search a subtree by filename and press Return. Search in other views filters the listed names. Use the size filter, sort menu or page buttons. Click the information button to inspect the location, allocated space, file size, owner, date and advice. Right-click for parent, copy path or Finder. Use ⌘[ to go back and ⌘R to rescan.
 5. **Users** compares accessible home folders with files grouped by owner across the scan. These are two ways to view the same data. **Categories** assigns each regular file one group using folder and extension rules. Click a group for individual files. **Codex & AI**, **Developer**, **Cache & temp** and **Trash** are overlapping location views. A Codex folder can include caches. Never sum these views.
 6. **All tools → Cleanup ideas** starts with large cache, log and temporary locations for inspection. Individual candidates use age and size thresholds shown in the app. Modification age cannot establish current use. Review exports, backups and active builds first.
-7. **Move to Trash** is available only after individual review and confirmation. It checks current ownership, file identity, device, size, modification time, links and location. A changed file requires a rescan. Individual file moves are limited to eligible regular files in Downloads, Movies, Music and Pictures, and files at least 30 days old in selected local user caches, logs and temp paths. Packages, Codex sessions, app assets, hidden locations and cloud items have additional restrictions. Other locations are Finder-only. Review the path even for eligible items. Third-party synchronization and active app use cannot always be detected.
+7. **Move to Trash** is available only after individual review and confirmation. It checks current ownership, file identity, device, size, modification time, links and location. A changed file requires a rescan. Manual file review uses the same approved location boundaries as folder review, including recent user temp files. Packages, Codex sessions, app assets, hidden locations and cloud items have additional restrictions. Other locations are Finder-only. Review the path even for eligible items. Third-party synchronization and active app use cannot always be detected.
 8. Moving a file to Trash usually keeps it on disk. Use Finder to restore or empty Trash yourself, then rescan. There is no automatic removal, permanent erase or snapshot deletion in Tidy. Whole-folder moves have their own manual review rules above.
 
 ## What the numbers mean

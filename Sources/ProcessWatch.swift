@@ -38,9 +38,20 @@ final class ProcessWatch:ObservableObject {
         links=load("links.json") ?? [:]
         prior=load("process-hits.json") ?? [:]
         events=load("trace-events.json") ?? []
-        folders=(try? WorkspaceFolder.list(prefix)) ?? []
-        expanded=folders.first?.id ?? ""
-        if enabled && !legacyRunning() && ProcessInfo.processInfo.environment["TIDY_FIXTURES"] != "1" {resume()}
+        guard !AccessStatus.fixture else{return}
+        // Let the first window paint before starting the first process listing.
+        DispatchQueue.main.asyncAfter(deadline:.now()+0.55){[weak self] in
+            guard let self,self.timer==nil else{return}
+            if self.enabled && !legacyRunning(){self.resume()}
+            else {
+                self.folders=(try? WorkspaceFolder.list(self.prefix)) ?? []
+                self.expanded=self.folders.first?.id ?? ""
+            }
+        }
+    }
+    func stopForQuit(){
+        revision+=1;timer?.invalidate();timer=nil;source?.cancel();source=nil
+        cancel?.stop()
     }
     func load<T:Decodable>(_ name:String)->T? {
         guard let d=try? Data(contentsOf:storageBase.appendingPathComponent(name)) else{return nil}
@@ -103,6 +114,7 @@ final class ProcessWatch:ObservableObject {
                 DispatchQueue.main.async{
                     self.checking=false
                     guard revision==self.revision else{return}
+                    if self.sampled == .distantPast && self.expanded.isEmpty {self.expanded=current.first?.id ?? ""}
                     self.folders=current;self.lastNames=Set(current.map(\.id))
                     self.followNew(current)
                     self.live=data;self.sampled=Date()

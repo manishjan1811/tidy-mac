@@ -14,6 +14,11 @@ private final class MotionWindow:NSWindow {
     @MainActor static func checkMotion(){
         let box=CGRect(x:240,y:100,width:420,height:420)
         let a=CGPoint(x:10,y:20),b=CGPoint(x:1100,y:710)
+        var sampleRows=(0..<256).map{UInt8($0)}
+        let original=sampleRows
+        for i in stride(from:255,through:32,by:-1){sampleRows[i] ^= sampleRows[i-32]}
+        sampleRows.withUnsafeMutableBytes{tidy_restore_rgba($0.baseAddress,8)}
+        precondition(original==sampleRows)
         var track=PoseTrack()
         track.enter(at:0)
         precondition(track.move(a,art:box,at:0.1))
@@ -367,7 +372,12 @@ private final class MotionWindow:NSWindow {
             let freshRoot=Storage(freshDir.path,ScanControl())!
             precondition(freshRoot.folderBlock(0)==nil && freshRoot.verifyTree(0))
             let handle=try FileHandle(forReadingFrom:URL(fileURLWithPath:scan.path(file)))
-            let usage=FolderUse.issues([scan.path(parent),scan.path(photo)])
+            precondition(m.blocked(scan,file)==nil)
+            let usage=FolderUse.issues([scan.path(parent),scan.path(photo),scan.path(file)])
+            precondition(usage[scan.path(file)] != nil)
+            m.checked=[file];m.presentSelection();idle()
+            precondition(m.batchIssues[file]?.contains("In use")==true)
+            m.batchOpen=false;m.checked=[]
             precondition(usage[scan.path(parent)]?.contains("In use")==true && usage[scan.path(photo)]==nil)
             try handle.close()
             precondition(FolderUse.decode(Data(),[scan.path(parent)])==nil)
@@ -446,6 +456,21 @@ private final class MotionWindow:NSWindow {
                     try fm.moveItem(at:source,to:url)
                 }
                 precondition(m.moved==Set(two) && m.checked.isEmpty)
+                precondition(m.message==nil && m.moveNotice != nil)
+                let solo=temp.appendingPathComponent("Individual.txt")
+                try Data("recent test file".utf8).write(to:solo)
+                let individual=Storage(temp.path,ScanControl())!
+                m.storage=individual;m.moved=[];m.analysis=Insights(individual)
+                let id=individual.nodes.indices.first{individual.name($0)=="Individual.txt"}!
+                precondition(individual.path(id)==solo.path && m.blocked(individual,id)==nil)
+                m.protect(solo.path);precondition(m.blocked(individual,id) != nil);m.unprotect(solo.path)
+                m.requestMove(individual,id);precondition(m.trashRequest==id)
+                m.trashRequest=nil;m.trash(id);idle()
+                precondition(m.message==nil && m.moved.contains(id) && m.moveNotice=="Moved 1 item to Trash")
+                let result=m.receipts.first{$0.original==solo.path}!
+                try fm.moveItem(at:URL(fileURLWithPath:result.destination!),to:solo)
+                precondition(fm.fileExists(atPath:solo.path))
+                print("PASS • recent individual file, explicit protection, open-handle rejection, nonblocking move receipt and restore")
                 precondition(fm.fileExists(atPath:temp.appendingPathComponent("Photos/Album.png").path))
                 m.message=nil
                 print("PASS • Finder Trash, two generated folders, nested data, receipts and restore")
@@ -581,14 +606,14 @@ private final class MotionWindow:NSWindow {
             let other=store.nodes.indices.first{store.name($0)=="Other.mov"}!
             precondition(label(other).title=="Review first")
             m.guarded=[store.path(locked)]
-            precondition(label(locked).title=="Protected")
+            precondition(label(locked).title=="Move unavailable")
             let prompt=m.trashPrompt(store,extra)
             precondition(prompt.contains(store.path(ref)) && prompt.contains(store.path(extra)))
             try capture("duplicate-safety")
             try Data([1]).write(to:temp.appendingPathComponent("Lake copy.xmp"))
             precondition(label(extra).title=="Review first")
             try fm.removeItem(at:temp.appendingPathComponent("Lake.mov"))
-            precondition(label(extra).title=="Protected")
+            precondition(label(extra).title=="Move unavailable")
             m.trash(extra)
             precondition(m.moved.isEmpty && fm.fileExists(atPath:store.path(extra)))
             print("PASS • keep, candidate, separate folder, unique file, protection, confirmation, sidecar, vanished reference blocked")
@@ -746,6 +771,7 @@ private final class MotionWindow:NSWindow {
                     if i==0 {precondition(view.currentPose==Viewpoint(x:-4,y:-3))}
                 }
                 precondition(view.currentPose==Viewpoint(x:4,y:3) && !view.pending)
+                print("Measured",name,"updates",view.updates-before,"frames",view.blendedFrames-frames)
                 precondition(view.blendedFrames-frames>20)
                 print("PASS •",name,"hosted sweep, input samples 61, artwork updates",view.updates-before,"Metal frames",view.blendedFrames-frames)
                 let exit=NSEvent.enterExitEvent(with:.mouseExited,location:.zero,modifierFlags:[],

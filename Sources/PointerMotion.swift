@@ -75,7 +75,9 @@ struct PoseTrack {
     }
     mutating func enter(at now:TimeInterval){
         self=PoseTrack()
-        origin=CGPoint(x:-3,y:-2)
+        // Start at the exact angle of the launch poster. The entrance moves
+        // the whole layer, not the underlying camera behind the user's back.
+        origin = .zero
         start=now
         duration=Self.entrance
     }
@@ -92,20 +94,10 @@ struct PoseTrack {
         guard next != target else{return false}
         // During entry retarget its tail. All subsequent motion starts at the
         // current interpolated position, even on a mid-flight reversal.
-        if duration==Self.entrance && now<end-0.14 {
-            // Preserve the current angle on entry rather than moving both
-            // endpoints of an already-visible interpolation.
-            let tail=end-now
-            origin=sample(now)
-            start=now
-            duration=tail
-            target=next
-            return true
-        }
         origin=sample(now)
         target=next
         start=now
-        duration=point==nil ? 0.18:0.105
+        duration=point==nil ? 0.16:0.086
         return true
     }
 }
@@ -115,7 +107,7 @@ private enum PoseImage {
     case fallback(CGImage)
     var cost:Int {
         switch self {
-        case .gpu(let t):return t.allocatedSize
+        case .gpu(let t):return max(t.allocatedSize,t.width*t.height*4)
         case .fallback(let image):return image.bytesPerRow*image.height
         }
     }
@@ -190,10 +182,17 @@ final class RenderSurface:NSView {
         surface?.frame=art.bounds
         CATransaction.commit()
     }
-    func configure(hub:Hub,enabled:Bool){
+    private var travel:CGFloat=0
+    private var rapid=false
+    private let outgoing=CALayer()
+    func configure(hub:Hub,enabled:Bool,travel:CGFloat=0,rapid:Bool=false){
         guard key != hub || self.enabled != enabled else{return}
         let changed=key != hub
-        let previous=changed && enabled && active ? art.contents:nil
+        let oldKey=key
+        let transition=changed && enabled && active && oldKey != nil
+        let previous=transition ? Atelier.still(oldKey!):nil
+        self.travel=transition ? travel:0
+        self.rapid=rapid
         stop()
         if changed {entered=false}
         key=hub
@@ -206,12 +205,30 @@ final class RenderSurface:NSView {
         }
         showStill()
         visibility()
-        if active,let previous {
-            let fade=CABasicAnimation(keyPath:"contents")
-            fade.fromValue=previous
-            fade.toValue=art.contents
-            fade.duration=0.115
-            art.add(fade,forKey:"outgoing")
+        if active,let previous,let layer,self.travel != 0 {
+            let id=generation
+            let duration=rapid ? 0.115:0.205
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            outgoing.frame=art.frame
+            outgoing.contentsGravity = .resizeAspect
+            outgoing.contents=previous
+            outgoing.opacity=0
+            layer.insertSublayer(outgoing,below:art)
+            let fade=CABasicAnimation(keyPath:"opacity")
+            fade.fromValue=0.96;fade.toValue=0
+            let shift=CABasicAnimation(keyPath:"transform.translation.y")
+            shift.fromValue=0;shift.toValue=(isFlipped ? -1:1)*travel*min(133,bounds.height*0.35)
+            let group=CAAnimationGroup()
+            group.duration=duration;fade.duration=duration;shift.duration=duration
+            group.animations=[fade,shift]
+            group.timingFunction=CAMediaTimingFunction(name:.easeInEaseOut)
+            CATransaction.setCompletionBlock{[weak self] in
+                guard let self,self.generation==id else{return}
+                self.outgoing.contents=nil;self.outgoing.removeFromSuperlayer()
+            }
+            outgoing.add(group,forKey:"exit")
+            CATransaction.commit()
         }
     }
     override func viewDidMoveToWindow(){
@@ -258,38 +275,31 @@ final class RenderSurface:NSView {
         let now=CACurrentMediaTime()
         track.enter(at:now)
         let position=window.mouseLocationOutsideOfEventStream
-        if !bounds.isEmpty && window.contentView?.frame.contains(position)==true {
+        if !bounds.isEmpty && convert(bounds,to:nil).contains(position) {
             track.move(position,art:convert(bounds,to:nil),at:now)
         }
         entrance()
-        // Show the poster and lift immediately. During a fast rail sweep,
-        // postpone decoding until the selected module survives a short dwell.
-        let id=generation
-        let item=DispatchWorkItem{[weak self] in
-            guard let self,self.generation==id,self.active else{return}
-            self.tick=nil
-            self.updatePose()
-        }
-        tick=item
-        DispatchQueue.main.asyncAfter(deadline:.now()+0.18,execute:item)
+        // Never leave a moving pointer waiting behind a fixed start timer.
+        // With the pointer resting on the rail, leave the centre poster alone.
+        if track.target != .zero {schedule()}
     }
     private func entrance(){
+        let duration=travel==0 ? 0.32:rapid ? 0.22:0.395
+        let distance:CGFloat=travel==0 ? 18:travel*(rapid ? 66:145)
+        let lift=CAKeyframeAnimation(keyPath:"transform.translation.y")
+        lift.values=[(isFlipped ? 1:-1)*distance,(isFlipped ? -1:1)*distance*0.018,0]
+        lift.keyTimes=[0,0.79,1]
+        lift.timingFunctions=[CAMediaTimingFunction(controlPoints:0.19,0.78,0.28,1),CAMediaTimingFunction(name:.easeInEaseOut)]
         let scale=CAKeyframeAnimation(keyPath:"transform.scale")
-        scale.values=[0.92,1.008,1.0]
-        scale.keyTimes=[0,0.76,1]
-        scale.timingFunctions=[CAMediaTimingFunction(name:.easeOut),CAMediaTimingFunction(name:.easeInEaseOut)]
-        let lift=CABasicAnimation(keyPath:"transform.translation.y")
-        lift.fromValue=isFlipped ? 12:-12
-        lift.toValue=0
-        lift.timingFunction=CAMediaTimingFunction(name:.easeOut)
+        scale.values=[0.955,1.004,1];scale.keyTimes=[0,0.8,1]
+        scale.timingFunctions=lift.timingFunctions
         let fade=CABasicAnimation(keyPath:"opacity")
-        fade.fromValue=0
+        fade.fromValue=travel==0 ? 0.44:0
         fade.toValue=1
-        fade.duration=0.14
-        lift.duration=PoseTrack.entrance
-        scale.duration=PoseTrack.entrance
+        fade.duration=duration*0.52
+        lift.duration=duration;scale.duration=duration
         let group=CAAnimationGroup()
-        group.duration=PoseTrack.entrance
+        group.duration=duration
         group.animations=[scale,lift,fade]
         art.add(group,forKey:"arrival")
     }
@@ -319,6 +329,7 @@ final class RenderSurface:NSView {
         trim=nil
         decode?.cancel()
         decode=nil
+        outgoing.removeAllAnimations();outgoing.contents=nil;outgoing.removeFromSuperlayer()
         art.removeAllAnimations()
         cache=PoseCache()
         track=PoseTrack()
@@ -389,7 +400,7 @@ final class RenderSurface:NSView {
         let now=CACurrentMediaTime()
         lastFrame=now
         updates+=1
-        let predicted=min(now+0.005,max(now,presentation ?? now))
+        let predicted=min(now+0.004,max(now,presentation ?? now))
         let point=track.sample(predicted)
         requested=point
         displayTarget(key)
@@ -411,7 +422,7 @@ final class RenderSurface:NSView {
         if requested == .zero {showStill();return}
         let cell=PoseCell(requested)
         let poses=fallback ? [shown.nearest(to:requested)]:cell.samples
-        let edge=key == .home ? 736:640
+        let edge=key == .home ? 832:704
         var missing=[Viewpoint]()
         var textures=[MTLTexture]()
         for p in poses {
@@ -453,6 +464,10 @@ final class RenderSurface:NSView {
             let results=autoreleasepool { () -> [(Viewpoint,PoseImage)] in
                 var output=[(Viewpoint,PoseImage)]()
                 for pose in needed {
+                    if useGPU,let ready=PoseBlend.shared?.prepared(pose,hub:key,edge:edge) {
+                        output.append((pose,.gpu(ready)))
+                        continue
+                    }
                     guard let cg=pose.image(key) else{return []}
                     if useGPU,let texture=PoseBlend.shared?.upload(cg,edge:edge) {
                         output.append((pose,.gpu(texture)))
