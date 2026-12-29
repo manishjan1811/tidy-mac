@@ -76,7 +76,18 @@ extension StateModel {
         }
         checked=next
     }
-    var selectionRows:[Int] {onlyChecked ? rows.filter{checked.contains($0)}:rows}
+    var selectionRows:[Int] {
+        guard onlyChecked else{return rows}
+        guard !checked.isEmpty else{return []}
+        // Stop once the last selected id is found instead of allocating
+        // intermediate results for each displayed file.
+        var filtered=[Int]()
+        for id in rows where checked.contains(id) {
+            filtered.append(id)
+            if filtered.count==checked.count {break}
+        }
+        return filtered
+    }
     var visibleSelectionRows:[Int] {
         guard let s=storage else{return []}
         if req.page == .copies || req.page == .dashboard || req.page == .map {return fileSequence}
@@ -102,6 +113,9 @@ extension StateModel {
                     problems[id]="Contents changed or include protected, hidden, linked, synced or unreadable items. Review this folder separately."
                 }
             }
+            let folders=snapshot.filter{s.nodes[$0].dir && problems[$0]==nil}
+            let use=FolderUse.issues(folders.map(s.path))
+            for id in folders {problems[id]=use[s.path(id)]}
             DispatchQueue.main.async{
                 self.checkingBatch=false
                 if self.storage===s && self.batchOpen {self.batchIssues.merge(problems){original,_ in original}}
@@ -139,7 +153,9 @@ extension StateModel {
                 if s.nodes[i].dir {valid=s.verifyTree(i,cache:s.cacheTarget(i) != nil)}
                 else if let ref=refs[i] {valid=(try? DuplicateCheck.equal(s,ref,i,ScanControl(),expected:versions))==true}
                 else {valid=s.trashBlock(i)==nil}
+                let use = valid && s.nodes[i].dir ? FolderUse.issues([s.path(i)])[s.path(i)]:nil
                 DispatchQueue.main.async {
+                    if let why=use {finish(why);return}
                     guard valid,self.storage===s,self.protectedCopy[i]==refs[i],self.blocked(s,i)==nil else{
                         finish(s.name(i)+" changed, is unavailable or contains protected data. Refresh and try again.");return
                     }

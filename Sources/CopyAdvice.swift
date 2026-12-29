@@ -72,7 +72,11 @@ extension StateModel {
         if wasMoved(i,s){return .moved}
         if protectedCopy[i]==i {return .keep}
         if let block {return .blocked(block)}
-        if s.nodes[i].dir {return .review("Moving a folder includes all its contents. Tidy will check the entire tree again before moving it.")}
+        if s.nodes[i].dir {
+            let area=Storage.folderArea(s.path(i))?.0
+            if area == .scratch || area == .cache {return .review("This may include unsaved work, offline data or active builds. Quit the owner first. Tidy checks contents and open handles before moving the folder.")}
+            return .review("Includes every nested item. Check backups and project links. Tidy checks contents and open handles before moving.")
+        }
         guard let ref=protectedCopy[i] else {
             return .review("No verified match for this item in this scan. Check the contents and backup before moving.")
         }

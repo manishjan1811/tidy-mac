@@ -157,7 +157,7 @@ struct MainView:View {
                             .allowsHitTesting(false).accessibilityHidden(true)
                     }
                 }
-                    .animation(reduced ? nil:.easeInOut(duration:0.28),value:hub)
+                    .animation(reduced || m.rapidNavigation || ProcessInfo.processInfo.isLowPowerModeEnabled ? nil:.easeInOut(duration:MotionBudget.economical ? 0.16:0.26),value:hub)
                     .background(Color(rgb:0x100D24))
                     .allowsHitTesting(false)
                 HStack(spacing:0){

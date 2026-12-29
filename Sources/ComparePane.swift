@@ -3,6 +3,10 @@ import SwiftUI
 extension StateModel {
     func visibleGroups(_ s:Storage)->[Copies] {
         guard let check=duplicateCheck else{return []}
+        if duplicateSearch.isEmpty && duplicateShow=="All" && duplicateSort=="Size" && !req.reverse {
+            // The scanner has already emitted groups in descending length order.
+            return check.results
+        }
         let matches=check.results.filter{group in
             group.ids.contains{i in
                 if !duplicateSearch.isEmpty && !s.path(i).localizedCaseInsensitiveContains(duplicateSearch){return false}

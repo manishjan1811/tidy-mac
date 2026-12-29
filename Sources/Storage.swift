@@ -425,7 +425,6 @@ extension Storage {
         guard liveDirectory(i),let fresh=Storage(path(i),ScanControl()),fresh.device==device,fresh.nodes[0].ino==nodes[i].ino,
             fresh.nodes[0].flags==1,fresh.nodes[0].issue==0,fresh.nodes[0].uid==getuid(),
             fresh.count==Int(nodes[i].end)-i, fresh.nodes[0].bytes==nodes[i].bytes, !fresh.nodes[0].partial else{return false}
-        let scratch=path(i).hasPrefix(userTemp+"/") || path(i).hasPrefix("/private/tmp/")
         var expected=[UInt64:(Int64,Int64,UInt64,String)]()
         for j in (i+1)..<Int(nodes[i].end) {
             let n=nodes[j]
@@ -435,7 +434,6 @@ extension Storage {
         for j in fresh.nodes.indices.dropFirst() {
             let n=fresh.nodes[j]
             if !cache {
-                if scratch && (n.modified<=0 || now-n.modified<month) {return false}
                 let url=URL(fileURLWithPath:fresh.path(j))
                 let name=fresh.name(j).lowercased()
                 if n.project != 0 || Self.sensitivePart(name) || FileManager.default.isUbiquitousItem(at:url) {return false}
@@ -452,17 +450,60 @@ extension Storage {
 extension Storage {
     static func sensitivePart(_ name:String)->Bool {
         if name==".ds_store" {return false}
+        if name.hasPrefix("com.apple.") || name.hasPrefix("onedrive - ") || name.hasPrefix("google drive") ||
+            ["cloudkit","clouddocs","mobilebackups","time machine backups","system volume information","keychain","lost+found"].contains(name){return true}
         if name.hasPrefix(".") || ["library","cloudstorage","mobile documents","node_modules","contents","backups.backupdb","sessions","archived_sessions","backups","keychains","secrets","attachments","generated_images","visualizations","onedrive","dropbox","google drive"].contains(name){return true}
         return [".app",".bundle",".framework",".photoslibrary",".fcpbundle",".imovielibrary",".xcodeproj",".logicx",".sparsebundle",".plugin",".package"].contains{ name.hasSuffix($0) }
     }
+    enum FolderArea {case personal,cache,scratch,external}
+    static var scratchRoots:[String] {[userTemp,"/private/tmp","/private/var/tmp",home+"/.codex/tmp",home+"/.codex/.tmp"]}
+    static var cacheRoots:[String] {[home+"/Library/Caches",home+"/.cache",home+"/.codex/cache"]}
+    static func folderArea(_ path:String)->(FolderArea,String)? {
+        let p=normalPath(path)
+        guard p.hasPrefix("/"),!p.contains("//"),!p.hasSuffix("/"),
+              !p.split(separator:"/").contains(where:{$0=="." || $0==".."}) else{return nil}
+        for root in scratchRoots+cacheRoots {
+            if p==root {return nil}
+            if p.hasPrefix(root+"/"){return (cacheRoots.contains(root) ? .cache:.scratch,root)}
+        }
+        if p.hasPrefix(home+"/") {
+            let rel=String(p.dropFirst(home.count+1))
+            let first=rel.split(separator:"/").first.map(String.init) ?? ""
+            guard !first.hasPrefix("."),!["library","applications","public","sites","system","volumes"].contains(first.lowercased()) else{return nil}
+            if ["desktop","documents","downloads","movies","music","pictures"].contains(rel.lowercased()) {return nil}
+            return (.personal,home)
+        }
+        if p.hasPrefix("/Volumes/"),p.split(separator:"/").count>2 {
+            let url=URL(fileURLWithPath:p)
+            guard let v=try? url.resourceValues(forKeys:[.volumeURLKey,.volumeIsLocalKey,.volumeIsInternalKey,.volumeIsReadOnlyKey]),
+                  v.volumeIsLocal==true,v.volumeIsInternal==false,v.volumeIsReadOnly==false,
+                  let root=v.volume?.path,root.hasPrefix("/Volumes/"),p.hasPrefix(root+"/") else{return nil}
+            let rel=p.dropFirst(root.count+1)
+            guard let first=rel.split(separator:"/").first,
+                  !["system","library","applications","users","private","usr","bin","sbin","etc","var","opt","cores","dev","volumes"].contains(first.lowercased()),
+                  !FileManager.default.fileExists(atPath:root+"/System/Library/CoreServices/SystemVersion.plist") else{return nil}
+            return (.external,root)
+        }
+        return nil
+    }
     func folderBlock(_ i:Int)->String? {
         let n=nodes[i],p=path(i)
-        guard i>0 else{return "Scan the parent folder first. The current scan root is protected."}
         guard n.flags==1,n.issue==0,n.uid==getuid(),!n.partial else{return "Linked, offline, unreadable or shared folders are protected."}
-        let personal=["Downloads","Documents","Desktop","Movies","Music","Pictures"].contains{p.hasPrefix(home+"/"+$0+"/")}
-        let scratch=[userTemp+"/","/private/tmp/"].contains{p.hasPrefix($0)} && n.modified>0 && now-n.modified>=month
-        guard personal || scratch else{return "Choose a subfolder in your local Downloads, Documents, Desktop, Movies, Music or Pictures. System and shared locations stay in Finder."}
-        guard !p.lowercased().split(separator:"/").contains(where:{Self.sensitivePart(String($0))}),n.project==0 else{return "Contains project markers or belongs to a protected location. Inspect the contents in Finder."}
+        guard let (_,root)=Self.folderArea(p) else{return "This root or system location stays in place. Open it to review individual subfolders."}
+        let relative=p.dropFirst(root.count+1)
+        if root==home {
+            for name in ["Desktop","Documents"] where p.hasPrefix(home+"/"+name+"/") {
+                let linked=URL(fileURLWithPath:home+"/Library/Mobile Documents/com~apple~CloudDocs/"+name)
+                if linked.resolvingSymlinksInPath().path==home+"/"+name {return "This location is linked to iCloud Drive. Use Finder to review sync consequences."}
+            }
+        }
+        guard !relative.split(separator:"/").contains(where:{Self.sensitivePart($0.lowercased())}),n.project==0 else{return "Contains project markers or belongs to a protected location. Inspect the contents in Finder."}
+        // A separately scanned subfolder can have unseen project and sync ancestors.
+        var parent=(p as NSString).deletingLastPathComponent
+        while parent != root && parent.hasPrefix(root+"/") {
+            if [".git","Package.swift","package.json","pyproject.toml","Cargo.toml","go.mod","pubspec.yaml"].contains(where:{FileManager.default.fileExists(atPath:parent+"/"+$0)}) {return "This folder is inside a detected project. Review it in Finder."}
+            parent=(parent as NSString).deletingLastPathComponent
+        }
         var ancestor=Int(n.parent)
         while ancestor>0 {
             if nodes[ancestor].project != 0 {return "This folder is inside a detected project. Review it in Finder."}

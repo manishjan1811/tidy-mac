@@ -59,6 +59,8 @@ final class StateModel: ObservableObject {
     @Published var basket=UserDefaults.standard.stringArray(forKey:"tidy.review") ?? []
     @Published var guarded=UserDefaults.standard.stringArray(forKey:"tidy.keep") ?? []
     @Published var scanOrigin=Hub.home
+    private var lastHubChange:TimeInterval = -10
+    private(set) var rapidNavigation=false
     @Published var lastScan:Date?
     @Published var receipts=TrashReceipt.load()
     @Published var mapMode="Tiles"
@@ -363,7 +365,17 @@ final class StateModel: ObservableObject {
             trailCursor[req]=ReviewPosition(self)
             if trailCursor.count>120 {trailCursor=trailCursor.filter{trail.contains($0.key) || $0.key==req}}
         }
-        if request != req {disclosure=[];onlyChecked=false;managerSearch="";anchor=nil}
+        if request.page.hub != req.page.hub {
+            let now=ProcessInfo.processInfo.systemUptime
+            rapidNavigation=now-lastHubChange<0.285
+            lastHubChange=now
+        }
+        if request != req {
+            if !disclosure.isEmpty {disclosure=[]}
+            if onlyChecked {onlyChecked=false}
+            if !managerSearch.isEmpty {managerSearch=""}
+            anchor=nil
+        }
         dismissPreview();focusRow=nil
         queryControl?.stop();queryControl=nil
         if remember && request != req {trail.append(req);if trail.count>120 {trail.removeFirst()}}
@@ -427,11 +439,17 @@ final class StateModel: ObservableObject {
         if protectedPath(s.path(i)){return "This location overlaps a protected path."}
         if s.cloudSpans.contains(where:{$0.overlaps(i..<Int(s.nodes[i].end))}) {return "Synced contents are Finder-only."}
         if wasMoved(i,s){return "Already moved to Trash."}
-        if let item=WorkspaceFolder.parts(s.path(i)),item.name.hasPrefix("mj-pico") || item.name.hasPrefix(watch.prefix){return "Tracked temp project. Review the Processes tab before using Finder."}
+        if !s.nodes[i].dir,let item=WorkspaceFolder.parts(s.path(i)),item.name.hasPrefix("mj-pico") || item.name.hasPrefix(watch.prefix){return "Tracked temp file. Review the containing workspace in Processes."}
         if let issue=duplicateBlock(s,i){return issue}
         if let a=analysis,a.leftovers.contains(i){return "Review in Finder. An unmatched identifier may belong to another app."}
         if s.nodes[i].dir {
             let span=i..<Int(s.nodes[i].end)
+            if let (_,root)=Storage.folderArea(s.path(i)),Storage.cacheRoots.contains(root) {
+                let name=String(s.path(i).dropFirst(root.count+1).split(separator:"/").first ?? "")
+                if name.contains("."),NSRunningApplication.runningApplications(withBundleIdentifier:name).contains(where:{!$0.isTerminated}) {
+                    return "Quit the app using this cache, then review it again."
+                }
+            }
             if protectedCopy.keys.contains(where:span.contains){return "This folder contains compared files. Review each duplicate separately to keep a reference copy."}
             if moved.contains(where:span.contains){return "Items in this folder were moved. Refresh the scan first."}
             if watch.folders.contains(where:{overlaps($0.path,s.path(i)) && watch.label($0)=="In use"}) {return "An active workspace overlaps this folder."}

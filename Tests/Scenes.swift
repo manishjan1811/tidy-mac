@@ -117,7 +117,18 @@ private final class MotionWindow:NSWindow {
         effectsWindow.contentView!.addSubview(effects)
         effects.configure(.sky,enabled:true)
         if !ProcessInfo.processInfo.isLowPowerModeEnabled && ProcessInfo.processInfo.thermalState.rawValue<ProcessInfo.ThermalState.serious.rawValue {
-            precondition(effects.animating && effects.layer?.sublayers?.count == 16)
+            precondition(effects.animating && effects.layer?.sublayers?.count == (MotionBudget.unplugged ? 10:16))
+            effects.settle()
+            precondition(effects.resting && effects.layer?.speed==0)
+            NotificationCenter.default.post(name:MotionBudget.activity,object:effectsWindow)
+            precondition(!effects.resting && effects.layer?.speed==1)
+            effects.configure(.sky,enabled:true,balance:"Economy")
+            precondition(effects.layer?.sublayers?.count==10)
+            precondition(MotionBudget.limit(120,onBattery:true,mode:"Automatic")==60)
+            precondition(MotionBudget.limit(120,onBattery:false,mode:"Automatic")==120)
+            precondition(MotionBudget.limit(90,onBattery:true,mode:"Smooth")==90)
+            precondition(MotionBudget.limit(120,onBattery:false,mode:"Economy")==60)
+            print("PASS • idle suspension and wake, economy particles and automatic power limits")
             effectsWindow.exposed=false
             NotificationCenter.default.post(name:NSWindow.didChangeOcclusionStateNotification,object:effectsWindow)
             precondition(!effects.animating && (effects.layer?.sublayers ?? []).isEmpty)
@@ -320,7 +331,7 @@ private final class MotionWindow:NSWindow {
             let temp=fm.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("TidyReview-"+UUID().uuidString)
             try fm.createDirectory(at:temp,withIntermediateDirectories:true)
             defer{try? fm.removeItem(at:temp)}
-            let stamp=Date(timeIntervalSinceNow:-Double(month*3))
+            let stamp=Date(timeIntervalSinceNow:-60)
             func demo(_ name:String,_ bytes:Int)throws{
                 let file=temp.appendingPathComponent(name)
                 try fm.createDirectory(at:file.deletingLastPathComponent(),withIntermediateDirectories:true)
@@ -344,7 +355,23 @@ private final class MotionWindow:NSWindow {
             func item(_ name:String)->Int {scan.nodes.indices.first{scan.name($0)==name}!}
             let parent=item("Exports"),nested=item("Trip"),file=item("Film.mov"),photo=item("Photos")
             precondition(m.blocked(scan,parent)==nil && scan.verifyTree(parent))
-            precondition(m.blocked(scan,0) != nil && m.blocked(scan,item("Protected")) != nil)
+            precondition(m.blocked(scan,0)==nil && m.blocked(scan,item("Protected")) != nil)
+            precondition(!scan.verifyTree(0))
+            for root in ["/","/System","/Library","/private/tmp","/private/var/tmp",userTemp,home,home+"/Library/Caches",home+"/Desktop",home+"/.ssh/keys",home+"/Library/Application Support/Tidy Native"] {
+                precondition(Storage.folderArea(root)==nil,root)
+            }
+            precondition(Storage.folderArea(home+"/Library/Caches/ExampleRenderer")?.0 == .cache)
+            precondition(Storage.folderArea(home+"/Custom/Exports")?.0 == .personal)
+            precondition(Storage.folderArea("/private/tmp/mj-pico-generated")?.0 == .scratch)
+            let freshDir=URL(fileURLWithPath:scan.path(parent))
+            let freshRoot=Storage(freshDir.path,ScanControl())!
+            precondition(freshRoot.folderBlock(0)==nil && freshRoot.verifyTree(0))
+            let handle=try FileHandle(forReadingFrom:URL(fileURLWithPath:scan.path(file)))
+            let usage=FolderUse.issues([scan.path(parent),scan.path(photo)])
+            precondition(usage[scan.path(parent)]?.contains("In use")==true && usage[scan.path(photo)]==nil)
+            try handle.close()
+            precondition(FolderUse.decode(Data(),[scan.path(parent)])==nil)
+            print("PASS • system and cache roots blocked, manual scan root review, custom locations, live open-file detection")
             precondition(!scan.verifyTree(item("Linked")) && !scan.verifyTree(item("Private")))
             m.protect(scan.path(nested))
             precondition(m.blocked(scan,parent) != nil && m.blocked(scan,file) != nil)

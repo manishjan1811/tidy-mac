@@ -18,6 +18,9 @@ private final class BenchWindow:NSWindow {
         let root=storageBase.appendingPathComponent("profile")
         try fm.createDirectory(at:root,withIntermediateDirectories:true)
         defer{try? fm.removeItem(at:storageBase)}
+        if let policy=ProcessInfo.processInfo.environment["TIDY_TEST_MODE"] {
+            UserDefaults.standard.register(defaults:["motionBalance70":policy])
+        }
         let app=NSApplication.shared
         app.appearance=NSAppearance(named:.darkAqua)
         let m=StateModel()

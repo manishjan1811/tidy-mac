@@ -79,7 +79,7 @@ struct ProcessView:View {
         HStack{
             Text("Created "+Date(timeIntervalSince1970:f.birth).formatted(date:.abbreviated,time:.standard)).font(.callout)
             Spacer()
-            Button("Explore"){m.start(f.path)}.disabled(m.running)
+            Button("Review folder"){m.start(f.path,then:.folder)}.disabled(m.running)
             Button("Finder"){reveal(f.path)}
         }
         if let link=watch.links[f.id] {
@@ -141,7 +141,7 @@ struct ProcessView:View {
             }
             if !watch.warning.isEmpty {Text(watch.warning).foregroundStyle(.orange)}
             if !watch.status.isEmpty {Text(watch.status).font(.callout).foregroundStyle(muted)}
-            Text("Review requires 24 hours without recent changes or observed use and an audit within the last hour. Totals may include shared APFS blocks. Review in Finder only.").font(.caption).foregroundStyle(muted)
+            Text("Build suggestions require 24 quiet hours and a recent audit. Review folder opens a fresh scan. A manual Trash move checks contents and open handles again.").font(.caption).foregroundStyle(muted)
             if filtered.isEmpty {Text("No matching folders. Check your prefix or filter.").panel()}
             LazyVStack(spacing:9){ForEach(filtered){f in entry(f)}}
         }

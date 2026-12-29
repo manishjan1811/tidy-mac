@@ -86,7 +86,8 @@ struct LightField:View {
             LinearGradient(colors:[c[0],c[2]],startPoint:.topLeading,endPoint:.bottomTrailing)
             RadialGradient(colors:[c[1],.clear],center:UnitPoint(x:0.27,y:0.06),startRadius:0,endRadius:w*0.57)
             RadialGradient(colors:[c[1].opacity(0.87),.clear],center:UnitPoint(x:0.02,y:0.78),startRadius:0,endRadius:h*0.85)
-            RadialGradient(colors:[c[1].opacity(cornerOpacity),.clear],center:UnitPoint(x:0.91,y:1.14),startRadius:0,endRadius:h*0.92)
+            RadialGradient(colors:[c[1].opacity(cornerOpacity),.clear],center:UnitPoint(x:0.88,y:1.08),startRadius:0,endRadius:h*0.94)
+            RadialGradient(colors:[c[5].opacity(detailed ? 0.08:0.36),.clear],center:UnitPoint(x:1,y:0),startRadius:0,endRadius:w*0.46)
             RadialGradient(colors:[c[3],c[3].opacity(0.55),.clear],center:focus,startRadius:0,endRadius:min(w*0.35,h*0.63))
             LinearGradient(colors:[.black.opacity(0.08),.clear,.black.opacity(0.15)],startPoint:.leading,endPoint:.trailing)
             if detailed {Color(rgb:0x0B0824).opacity(solid ? 0.93:0.57)}
@@ -99,6 +100,7 @@ struct RailItem:View {
     @ObservedObject var m:StateModel
     let hub:Hub
     let rowHeight:CGFloat
+    @FocusState private var keyboardFocus:Bool
     @StateObject private var hover=HoverState()
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.accessibilityReduceTransparency) private var solid
@@ -111,6 +113,7 @@ struct RailItem:View {
             HStack(spacing:14) {
                 CarvedMark(page:hub.page,edge:24,accent:selected ? tint:neutral,base:selected ? hub.colors[5]:Color(rgb:0x70618E))
                     .shadow(color:selected ? tint.opacity(0.44):.clear,radius:7)
+                    .scaleEffect(!reduced && hover.active && !selected ? 1.07:1)
                     .frame(width:30)
                     .overlay(alignment:.topTrailing){
                         if m.scanning && selected {
@@ -137,6 +140,8 @@ struct RailItem:View {
                 }
             }.contentShape(shape)
         }.buttonStyle(Press()).disabled(m.scanning).help(hub.label)
+            .focused($keyboardFocus).focusEffectDisabled()
+            .overlay(shape.strokeBorder(.white.opacity(keyboardFocus ? 0.93:0),lineWidth:2).allowsHitTesting(false))
             .onHover{hover.active=$0}.animation(reduced ? nil:.easeOut(duration:0.11),value:hover.active)
             .accessibilityLabel(hub.label).accessibilityValue(m.scanning && selected ? "Scanning":m.storage != nil && hub.page.isHero ? "Results available":"")
             .accessibilityRemoveTraits(selected ? []:.isSelected)
@@ -192,7 +197,7 @@ private struct HaloStyle:ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration:Configuration)->some View{
         let c=hub.colors
-        let face=hub == .home ? [Color(rgb:0xD62AE1),Color(rgb:0x9615B8),Color(rgb:0x9514B0)]:[c[3],c[5],c[5]]
+        let face=hub == .home ? [Color(rgb:0xE320ED),Color(rgb:0xA109C6),Color(rgb:0x8809A5)]:[c[3],c[5],c[5]]
         let lit=hover && enabled
         let pressed=configuration.isPressed
         configuration.label
@@ -200,7 +205,8 @@ private struct HaloStyle:ButtonStyle {
             .foregroundStyle(.white).shadow(color:.black.opacity(0.26),radius:2,y:1)
             .frame(width:diameter,height:diameter)
             .background {
-                Circle().fill(LinearGradient(colors:face,startPoint:.top,endPoint:.bottom))
+                Circle().fill(LinearGradient(colors:face,startPoint:.topLeading,endPoint:.bottomTrailing))
+                    .overlay(Circle().fill(RadialGradient(colors:[c[4].opacity(lit ? 0.44:0.26),.clear],center:UnitPoint(x:0.63,y:-0.13),startRadius:0,endRadius:diameter*0.88)))
                     .overlay(Circle().fill(LinearGradient(colors:[.white.opacity(lit ? 0.20:0.10),.clear,c[2].opacity(0.30)],startPoint:.topLeading,endPoint:.bottomTrailing)))
                     .overlay(Circle().strokeBorder(LinearGradient(colors:[.white.opacity(0.96),.white.opacity(0.72),.white.opacity(0.91)],startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:1.8))
                     .shadow(color:.black.opacity(0.23),radius:2,y:1)
@@ -239,7 +245,7 @@ struct MainScene:View{
     @AppStorage("motionAllowed") var motionAllowed=true
     @Environment(\.accessibilityReduceMotion) private var reduced
     var animateDetails:Bool {
-        motionAllowed && !reduced && !m.running && !ProcessInfo.processInfo.isLowPowerModeEnabled &&
+        motionAllowed && !reduced && !m.running && !m.rapidNavigation && !ProcessInfo.processInfo.isLowPowerModeEnabled &&
             ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue
     }
     @StateObject private var placement=ButtonPlacement()
@@ -248,7 +254,7 @@ struct MainScene:View{
     var details:some View {
         let compact=layout.compact
         return VStack(alignment:.leading,spacing:0){
-            Text(m.scanning ? m.stageLabel:hub.page.rawValue)
+            Text(m.scanning ? m.stageLabel:hub.label)
                 .font(.system(size:compact ? 38:44,weight:.regular))
                 .lineLimit(2).minimumScaleFactor(0.86)
             Text(m.scanning ? m.disk.name:m.heroCopy(hub))
@@ -327,7 +333,7 @@ struct MainScene:View{
                         .padding(.bottom,inside ? 115:77)
                 }else{
                 HStack(spacing:0){
-                    Sculpture(hub:hub,suspended:m.running || m.selected != nil || m.message != nil || m.previewURL != nil)
+                    Sculpture(hub:hub,suspended:m.running || m.selected != nil || m.message != nil || m.previewURL != nil || m.accessPresented)
                         .frame(width:side,height:side).shadow(color:.black.opacity(0.22),radius:14,y:12)
                         .frame(width:column).accessibilityHidden(true)
                     ViewThatFits(in:.vertical){
@@ -345,8 +351,8 @@ struct MainScene:View{
                 Color.clear.frame(width:layout.diameter,height:layout.diameter)
                     .background {
                         Ambience(kind:.halo(hub),paused:m.running || blocked)
-                            .frame(width:layout.diameter*3.45,height:layout.diameter*2.45)
-                            .offset(y:-layout.diameter*0.46)
+                            .frame(width:layout.diameter*3.80,height:layout.diameter*2.65)
+                            .offset(y:-layout.diameter*0.34)
                     }.allowsHitTesting(false).accessibilityHidden(true)
                     .padding(.bottom,bottom)
                 if inside {

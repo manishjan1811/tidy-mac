@@ -344,14 +344,31 @@ struct BrowserPane:View {
                     Text("Older files to review").font(.headline)
                 }
                 if r.page == .users && r.owner==nil {Text("Home folders & Shared").font(.headline)}
-                if r.page == .folder && r.folder>0 {
-                    HStack {
-                        Button{m.open(Int(s.nodes[r.folder].parent))}label:{Label("Up",systemImage:"arrow.up")}
-                        Text(size(s.nodes[r.folder].bytes)+" on disk").bold()
+                if r.page == .folder {
+                    let id=r.folder
+                    HStack(spacing:8) {
+                        if id>0 {Button{m.open(Int(s.nodes[id].parent))}label:{Label("Up",systemImage:"arrow.up")}}
+                        Text(size(s.nodes[id].bytes)).bold().monospacedDigit()
                         Spacer()
-                        Button(m.pins.contains(s.path(r.folder)) ? "Unpin":"Track folder"){m.pin(s.path(r.folder))}
-                        Button("Folder details"){m.selected=r.folder}
-                        Button("Show in Finder"){m.reveal(r.folder)}
+                        Button("Folder details"){m.selected=id}
+                        Menu("Actions"){
+                            Button(m.pins.contains(s.path(id)) ? "Unpin":"Track folder"){m.pin(s.path(id))}
+                            Button("Show in Finder"){m.reveal(id)}
+                            Button("Copy path"){m.copyPath(id)}
+                            ProtectionButton(m:m,path:s.path(id))
+                        }.fixedSize()
+                    }
+                    if m.wasMoved(id,s) {
+                        Button("Scan parent folder"){m.start((s.path(id) as NSString).deletingLastPathComponent,then:.folder)}
+                    }else if Storage.folderArea(s.path(id)) != nil || s.cacheTarget(id) != nil {
+                        HStack {
+                            Text(s.name(id).nonempty ?? leaf(s.path(id))).lineLimit(1).truncationMode(.middle)
+                            Spacer()
+                            Button("Move this folder to Trash…",role:.destructive){m.requestMove(s,id)}
+                                .disabled(m.running).help("Includes every nested item, even filtered or hidden entries. Review before moving.")
+                        }.font(.callout)
+                    }else if (Storage.scratchRoots+Storage.cacheRoots).contains(s.path(id)){
+                        Label("Keep this container. Select the inactive subfolders you want to review.",systemImage:"lock.shield").foregroundStyle(muted).font(.callout)
                     }
                 }
                 filters

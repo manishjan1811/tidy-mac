@@ -180,7 +180,9 @@ struct SideInspector:View {
                 ScrollView{item(i).padding(16)}.id(i)
                 Divider()
                 VStack(alignment:.leading,spacing:8){
-                    if let why=m.blocked(s,i){Text(why).font(.caption).foregroundStyle(muted).fixedSize(horizontal:false,vertical:true)}
+                    if let why=m.blocked(s,i){
+                        Label(why,systemImage:"lock.fill").font(.caption).foregroundStyle(muted).fixedSize(horizontal:false,vertical:true)
+                    }
                     ProtectionButton(m:m,path:s.path(i))
                     Button("Move to Trash…",role:.destructive){m.requestMove(s,i)}
                         .disabled(m.running || m.blocked(s,i) != nil).help(m.blocked(s,i) ?? "Open details to confirm this move")

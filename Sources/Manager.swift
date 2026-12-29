@@ -180,7 +180,7 @@ struct Manager:View {
             }else if m.duplicateRunning {
                 Button("Stop comparison"){m.duplicateControl?.stop()}
             }else if list || page == .copies || page == .map || page == .dashboard {
-                Button("Select page"){m.checkItems(m.visibleSelectionRows)}.disabled(m.visibleSelectionRows.isEmpty)
+                Button("Select page"){m.checkItems(m.visibleSelectionRows)}.disabled(list ? m.rows.isEmpty:m.visibleSelectionRows.isEmpty)
                 if !m.checked.isEmpty {Button("Clear"){m.checked=[];m.onlyChecked=false}}
                 else {Text("⌘ click · Shift click · Space preview").font(.callout).foregroundStyle(muted).lineLimit(1)}
             }else{

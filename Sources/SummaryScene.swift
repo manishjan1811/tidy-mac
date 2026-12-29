@@ -27,7 +27,7 @@ extension StateModel {
             return [Fact("Recurring growth",.growth,countText(repeated),.growth,"All"),
                     Fact("Process evidence",.activity,watch.prefix+"*",.processes)]
         case .protect:return [list[0],list[2]]
-        case .files:return [list[1],list[0]]
+        case .files:return [list[1],list[0],list[2]]
         case .map:return list
         case .cloud:return [Fact("Synced folders",.cloud,countText(s.cloudRoots.count),.cloudRoots)]+list
         default:return list
@@ -56,6 +56,8 @@ private struct ResultCard:View {
     let action:()->Void
     @Environment(\.accessibilityReduceTransparency) var solid
     @StateObject private var hover=HoverState()
+    @FocusState private var focus:Bool
+    @Environment(\.accessibilityReduceMotion) private var reduced
     private func contents(_ w:CGFloat,_ h:CGFloat,_ tall:Bool,_ side:CGFloat,_ inset:CGFloat)->some View {
         let titleWidth:CGFloat=tall ? w-inset*2:w-side*0.71-inset
         return VStack(alignment:.leading,spacing:5){
@@ -84,23 +86,25 @@ private struct ResultCard:View {
             .background(base)
     }
     private func panelView(_ w:CGFloat,_ h:CGFloat)->some View {
-        let tall=h>300 && h>w*0.9 && (fact.page == .temp || fact.page == .installed)
+        let tall=h>300 && h>w*0.9 && (fact.page == .temp || fact.page == .installed || fact.page == .copies)
         let shape=RoundedRectangle(cornerRadius:17,style:.continuous)
         let side:CGFloat=min(w*0.58,h*(tall ? CGFloat(0.54):CGFloat(0.74)))
         let inset:CGFloat=h<175 ? 16:21
         let x:CGFloat=tall ? w/2:w-side*0.36
         let y:CGFloat=tall ? h*0.42:side*0.34
         let color:Color=fact.art.colors[3].opacity(0.36)
-        let stroke:Color=Color.white.opacity(hover.active ? 0.45:0.19)
+        let stroke:Color=Color.white.opacity(focus ? 0.95:hover.active ? 0.49:0.19)
         return ZStack(alignment:.topLeading){
             surface
             RadialGradient(colors:[color,Color.clear],center:.topTrailing,startRadius:0,endRadius:side*1.7)
             StudioArt(hub:fact.art,edge:side)
                 .shadow(color:fact.art.colors[4].opacity(0.27),radius:14)
+                .scaleEffect(hover.active && !reduced ? 1.045:1)
                 .position(x:x,y:y)
             contents(w,h,tall,side,inset)
         }.frame(width:w,height:h).clipShape(shape)
-            .overlay(shape.strokeBorder(stroke)).contentShape(shape)
+            .overlay(shape.strokeBorder(stroke,lineWidth:focus ? 2:1)).contentShape(shape)
+            .animation(reduced ? nil:.easeOut(duration:0.16),value:hover.active)
     }
     private var description:String { [fact.title,fact.value,note].joined(separator:" · ") }
     private func control(_ dimensions:CGSize)->some View {
@@ -108,6 +112,7 @@ private struct ResultCard:View {
             .buttonStyle(.plain)
             .foregroundStyle(Color.white)
             .onHover { value in hover.active=value }
+            .focused($focus).focusEffectDisabled()
             .accessibilityLabel(Text("Review \(description)"))
             .help(Text(description))
     }
@@ -163,6 +168,7 @@ struct SummaryScene:View {
         case .processes:return "PID and workspace links"
         case .copies:return m.duplicateRunning ? "Comparison in progress":m.duplicateCheck==nil ? "Opt in to byte comparison":"Verified groups from this comparison"
         case .big:return "1 MB or more on disk"
+        case .renders:return "Review exports and proxies before moving originals"
         case .temp:return "Allocated space, including recent files"
         case .ai:return "Keep assistant sessions"
         case .dev:return "Build output and dependencies"
@@ -246,7 +252,7 @@ struct SummaryScene:View {
                 Button("Temp patterns"){m.growth("Temp patterns")}
                 if s.root != dataRoot {Button("Scan Mac data"){m.start(dataRoot)}.disabled(m.running)}
             }
-            if hub == .files {Button("Editing outputs"){m.go(.renders)}}
+
         }.controlSize(.large)
     }
     var body:some View {
@@ -258,20 +264,21 @@ struct SummaryScene:View {
             VStack(spacing:0){
                 scope.frame(height:27)
                 if hub == .home {
-                    HStack {title;Spacer();primary}.frame(height:63)
+                    ZStack {title.padding(.horizontal,165);HStack{Spacer();primary}}.frame(height:63)
                     Spacer().frame(height:12)
                     VStack(spacing:gap) {
                         HStack(spacing:gap){card(data,0);card(data,1);card(data,2)}
                         HStack(spacing:gap){card(data,3);card(data,4)}
                     }
-                }else if hub == .clean || hub == .apps {
+                }else if hub == .clean || hub == .apps || hub == .files {
                     VStack(spacing:12){title;Text(subheading).foregroundStyle(muted);primary}
                         .frame(height:min(185,h*0.3))
                     HStack(spacing:gap){
                         card(data,0).frame(width:third)
                         VStack(spacing:gap){
                             card(data,1)
-                            HStack(spacing:gap){card(data,2);card(data,3)}
+                            if hub == .files {card(data,2)}
+                            else {HStack(spacing:gap){card(data,2);card(data,3)}}
                         }
                     }
                 }else if hub == .map {

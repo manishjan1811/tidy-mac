@@ -3,6 +3,7 @@ import SwiftUI
 struct AppearanceSettings:View {
     @ObservedObject var m:StateModel
     @AppStorage("motionAllowed") private var motion=true
+    @AppStorage("motionBalance70") private var balance="Automatic"
     @AppStorage("ambientLight") private var ambience=true
     private func sample(_ classic:Bool)->some View {
         let active=m.classic==classic
@@ -47,6 +48,11 @@ struct AppearanceSettings:View {
             HStack(spacing:16){sample(true);sample(false)}
             Text("Changes apply immediately to all review tools. Your scans, selected items and protection rules stay in place.").foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             Divider()
+            Picker("Pointer motion",selection:$balance){
+                ForEach(["Automatic","Economy","Smooth"],id:\.self){Text($0)}
+            }.pickerStyle(.segmented).disabled(!motion)
+            Text(balance=="Automatic" ? "Up to 120 Hz on power and 60 Hz on battery. Background effects settle when idle.":balance=="Economy" ? "Up to 60 Hz with a shorter glow and fewer particles.":"Up to 120 Hz where supported, including on battery. Low Power Mode still pauses decorative motion.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             Toggle("Animate artwork and follow the pointer",isOn:$motion)
             Toggle("Animate background lighting, snow and button glow",isOn:$ambience).disabled(!motion)
         }.padding(24).frame(width:560).fixedSize(horizontal:false,vertical:true)

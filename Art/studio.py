@@ -7,6 +7,13 @@ root=os.path.dirname(os.path.abspath(__file__))
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc=bpy.context.scene
 sc.render.engine='CYCLES'
+# Metal is used only by the offline renderer, never required by the app.
+if os.environ.get("TIDY_RENDER_METAL")=="1":
+    prefs=bpy.context.preferences.addons["cycles"].preferences
+    prefs.compute_device_type="METAL"
+    devices=prefs.get_devices_for_type("METAL")
+    for d in devices:d.use=(d.type=="METAL")
+    if any(d.use for d in devices):sc.cycles.device="GPU"
 sc.cycles.samples=int(os.environ.get("SAMPLES","10"))
 sc.cycles.use_denoising=True
 sc.cycles.max_bounces=5
@@ -18,7 +25,7 @@ sc.render.resolution_percentage=100
 sc.render.image_settings.file_format='PNG';sc.render.image_settings.color_mode='RGBA'
 sc.view_settings.view_transform='AgX'
 sc.view_settings.look='AgX - Medium High Contrast'
-sc.view_settings.exposure=-0.32
+sc.view_settings.exposure=-0.48
 sc.world=bpy.data.worlds.new('Light tent');sc.world.use_nodes=True
 sc.world.node_tree.nodes.get('Background').inputs[0].default_value=(.48,.41,.77,1)
 sc.world.node_tree.nodes.get('Background').inputs[1].default_value=.52
@@ -100,12 +107,13 @@ def render(name):
 def reset():
     for o in list(sc.objects):bpy.data.objects.remove(o,do_unlink=True)
 def studio():
-    light((-3.6,-4.5,6.6),890,(1,.88,.95),4.6,3)
-    light((5,-2,2.4),400,(.54,.72,1),1.6,5)
-    light((-.5,3,4.7),1550,(.96,.54,1),5,.8)
-    light((-4,.6,-1),320,(.55,.44,1),1,4)
-    light((1,-5,-2.5),130,(1,.7,.74),3,.85)
-    light((1,1,7),400,(.98,1,1),6,1)
+    # Offset softbox, narrow edge kicker and dark lower return.
+    light((-3.8,-4.6,6.5),920,(1,.90,.96),5.4,3.1)
+    light((5,-1.8,2.2),505,(.52,.76,1),1.25,5.5)
+    light((-.5,3,4.7),1260,(.94,.62,1),4.7,.7)
+    light((-4,.6,-1),360,(.58,.45,1),.72,4)
+    light((-.4,-5,-2.3),52,(.79,.78,1),4,1.2)
+    light((1.6,.1,7.2),345,(1,.93,.98),5.7,1.5)
 white=mat('Pearl','F9F7FF',.23,.14,.5,lit=.13)
 ice=mat('Ice aluminium',['7872CC','ECEAFF','B5B6F6','FDFBFF'],.24,.63,.42)
 indigo=mat('Ultraviolet',['210465','4621E0','BB76FF'],.17,.28,.6)
@@ -155,12 +163,12 @@ def tidy_mark(parent,loc,k):
     return mark
 
 def overview():
-    studio();camera((4.4,-18,6.4),(0,0,.16),6.35)
+    studio();camera((2.4,-18,6.0),(0,0,.16),6.24)
     g=group('Tidy workstation',(-.1,.25,-.04),(0,0,-4))
-    body=group('Display',(0,0,.55),(-11,0,0),g)
+    body=group('Display',(0,0,.55),(4,-3,2),g)
     slab('Monitor',4.58,3.04,.34,.34,(0,0,0),ice,body,.12)
     slab('Inner seal',4.47,2.94,.095,.29,(0,-.166,.016),indigo,body,.042)
-    screen=mat('Sunset panel',['390491','8916D7','F009B0','FF8BDC'],.18,.18,.76)
+    screen=mat('Sunset panel',['510483','B009AC','F42FA5','FF98D7'],.21,.13,.72)
     slab('Screen',4.36,2.80,.061,.248,(0,-.22,.02),screen,body,.028)
     # Three raised light paths track volume history on the glass.
     for j,(color,offset) in enumerate([(pink,-.23),(indigo,-.44),(blue,-.69)]):
@@ -177,6 +185,9 @@ def overview():
     sparkle((1.87,.19,2.38),.25,glow,g)
     sparkle((-1.79,-.35,2.595),.14,peach,g)
     sparkle((-2.62,-.36,-.63),.18,glow,g)
+    # A fine raised edge catches the key as the display turns.
+    stroke('Display rim',[(x/40,-.26,1.365-.018*(x/80)**2) for x in range(-76,77)],.011,ice,body)
+    light((-1.7,-3.5,3.4),128,(1,.63,.87),3.3,.52)
     # An illuminated inspection rail and three tiny floating file tokens.
     rail=mat('Frosted highlight','F9F5FF',.22,.28,.62,lit=.42)
     stroke('Edge glint',[(-1.82,-.262,1.31),(-.99,-.262,1.31)],.012,rail,body)
@@ -220,25 +231,29 @@ def silhouette(key,r):
     if key=='growth':
         return soft_polygon([(x*r,z*r) for x,z in [(0,1.12),(-.96,.57),(-1,-1.04),(0,-.55),(1,-1.04),(.96,.57)]],.17)
     if key=='files':return crest(4,r,.138,pi)
-    if key=='cloud':return crest(4,r,.068)
-    n,amp,ph={'clean':(6,.045,0),'map':(8,.014,0),'tools':(8,.038,0),'activity':(4,.08,pi)}[key]
+    if key=='cloud':return crest(4,r,.11)
+    if key=='map':return soft_polygon([(r,r),(-r,r),(-r,-r),(r,-r)],.49)
+    n,amp,ph={'clean':(6,.012,0),'tools':(8,.038,0),'activity':(4,.08,pi)}[key]
     return crest(n,r,amp,ph)
 
 def badge(key):
-    studio();camera((4.2,-17,5.5),(0,0,0),5.45)
-    g=group(key,(0,0,0),(-5,-7,-5))
+    studio();camera((3.2,-17,6.4),(0,0,0),5.32)
+    g=group(key,(0,0,0),(-39,-3,4))
     palettes={'clean':['00391A','00852F','30DF59','BDFF9D'],'protect':['620033','BD0060','FF429A','FFADD9'],'growth':['8B2102','F55704','FF9609','FFE676'],'apps':['190689','1247FB','0EB8FE','83EEFF'],'files':['063863','018184','00CEBA','94FFF0'],'map':['220851','4823C3','8455FF','B9A5FF'],'cloud':['0D1770','0056D3','219DFF','6CEAFF'],'tools':['4B077B','9336D5','BC63E8','F5C6FF'],'activity':['332265','5F4DA7','8F7ED5','D7C4FF']}
     pal=palettes[key]
-    core=mat(key+' enamel',pal,.17,.36,.74)
-    top=mat(key+' lacquer',pal,.16,.06,.85,.39)
-    trim=mat(key+' rim',pal[-2:],.12,.51,.82,.12)
+    core=mat(key+' enamel',pal,.23,.28,.60)
+    top=mat(key+' lacquer',pal,.21,.04,.65,.52)
+    trim=mat(key+' rim',pal[1:],.145,.58,.80,.16)
     if key in ('protect','growth','apps','files','cloud'):
-        g.rotation_euler=[radians(v) for v in (-12,-2,4)]
+        g.rotation_euler=[radians(v) for v in (-42,-2,5)]
         if key=='growth':
             g.location.z=-.07
-    for i,(r,depth,y,material,bevel) in enumerate([(2.00,.49,.12,core,.148),(1.995,.102,-.067,trim,.044),(1.97,.26,-.186,top,.123)]):
+    for i,(r,depth,y,material,bevel) in enumerate([(2.00,.57,.16,core,.165),(1.998,.089,-.101,trim,.039),(1.97,.285,-.186,top,.136)]):
         extrude(['Deep edge','Light seam','Glass face'][i],silhouette(key,r),depth,(0,y,0),material,g,bevel)
-    # A translucent curved specular strip, kept separate from the raised marks.
+    # The front softbox shapes the raised symbol without bleaching the lower glass.
+    keylight=next(o for o in sc.objects if o.type=='LIGHT' and o.location.x < -3 and o.location.y < -4)
+    keylight.visible_glossy=False
+    # Keep the raised mark separate from the bevel and its contact shadow.
     if key=='clean':
         h=group('Cleaning brush',(0,-.61,0),(0,19,0),g)
         slab('Handle',.39,1.24,.35,.18,(0,0,.62),white,h,.13)
@@ -291,7 +306,7 @@ def badge(key):
         arrow([(0,-.62,.66),(0,-.62,0),(.50,-.62,-.21)],.115,white,g)
         bead((0,-.64,0),.17,white,g)
     # Wide strip light on the top bevel.
-    light((1.4,-4.7,2.9),205,(.86,.93,1),4,.43)
+    light((1.7,-4.7,3.3),156,(.81,.92,1),5.2,.82)
     light((-5,.8,2.1),590,(.55,.88,1),1.9,.39)
 if __name__=='__main__':
     for key in args:

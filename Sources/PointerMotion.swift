@@ -3,6 +3,34 @@ import Metal
 import SwiftUI
 import QuartzCore
 import ImageIO
+import IOKit.ps
+
+// Sample only on demand, never poll the battery on an idle Mac.
+enum MotionBudget {
+    private static var checked:TimeInterval = -10
+    private static var battery=false
+    static var unplugged:Bool {
+        let now=CACurrentMediaTime()
+        if now-checked>3 {
+            checked=now
+            if let info=IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+               let type=IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue(){
+                battery=(type as String) != "AC Power"
+            }
+        }
+        return battery
+    }
+    static func limit(_ maximum:Int,onBattery:Bool,mode:String)->Float {
+        let cap=mode=="Economy" || (mode=="Automatic" && onBattery) ? 60:120
+        return Float(min(cap,max(1,maximum)))
+    }
+    static var economical:Bool {
+        let mode=UserDefaults.standard.string(forKey:"motionBalance70") ?? "Automatic"
+        return mode=="Economy" || (mode=="Automatic" && unplugged)
+    }
+    static let activity=Notification.Name("TidyPoseActivity")
+}
+
 
 // Coordinates are in grid steps, with +y facing the top of the window.
 // A grid step is 2.5° horizontally or 2° vertically (half that for the Mac).
@@ -65,6 +93,12 @@ struct PoseTrack {
         // During entry retarget its tail. All subsequent motion starts at the
         // current interpolated position, even on a mid-flight reversal.
         if duration==Self.entrance && now<end-0.14 {
+            // Preserve the current angle on entry rather than moving both
+            // endpoints of an already-visible interpolation.
+            let tail=end-now
+            origin=sample(now)
+            start=now
+            duration=tail
             target=next
             return true
         }
@@ -90,7 +124,8 @@ private final class PoseCache {
     private var recent=[Viewpoint]()
     private var images=[Viewpoint:PoseImage]()
     private var bytes=0
-    static let budget=18*1024*1024
+    // Keep the active sweep warm. Only the last cell survives a 1.5 s rest.
+    static let budget=28*1024*1024
     func get(_ pose:Viewpoint)->PoseImage? {
         guard let image=images[pose] else{return nil}
         recent.removeAll{$0==pose}
@@ -102,7 +137,7 @@ private final class PoseCache {
         images[pose]=image
         recent.append(pose)
         bytes+=image.cost
-        trim(to:9)
+        trim(to:16)
     }
     func trim(to limit:Int){
         while bytes>Self.budget || recent.count>limit {
@@ -130,6 +165,7 @@ final class RenderSurface:NSView {
     private var trim:DispatchWorkItem?
     private var cache=PoseCache()
     private var track=PoseTrack()
+    private var lastActivity:TimeInterval = -1
     private var lastFrame:TimeInterval=0
     private var shown=Viewpoint.center
     private var requested=CGPoint.zero
@@ -226,7 +262,16 @@ final class RenderSurface:NSView {
             track.move(position,art:convert(bounds,to:nil),at:now)
         }
         entrance()
-        updatePose()
+        // Show the poster and lift immediately. During a fast rail sweep,
+        // postpone decoding until the selected module survives a short dwell.
+        let id=generation
+        let item=DispatchWorkItem{[weak self] in
+            guard let self,self.generation==id,self.active else{return}
+            self.tick=nil
+            self.updatePose()
+        }
+        tick=item
+        DispatchQueue.main.asyncAfter(deadline:.now()+0.18,execute:item)
     }
     private func entrance(){
         let scale=CAKeyframeAnimation(keyPath:"transform.scale")
@@ -288,7 +333,12 @@ final class RenderSurface:NSView {
     override func mouseExited(with event:NSEvent){pointer(nil)}
     func pointer(_ p:CGPoint?){
         guard active,tracking != nil,!bounds.isEmpty,let window,window.isKeyWindow,window.attachedSheet==nil else{return}
-        if track.move(p,art:convert(bounds,to:nil),at:CACurrentMediaTime()){
+        let now=CACurrentMediaTime()
+        if p != nil && now-lastActivity>0.6 {
+            lastActivity=now
+            NotificationCenter.default.post(name:MotionBudget.activity,object:window)
+        }
+        if track.move(p,art:convert(bounds,to:nil),at:now){
             trim?.cancel()
             trim=nil
             schedule()
@@ -302,7 +352,8 @@ final class RenderSurface:NSView {
             #else
             let clock=displayLink(target:self,selector:#selector(onRefresh(_:)))
             #endif
-            let maximum=Float(min(120,max(1,screen.maximumFramesPerSecond)))
+            let maximum=MotionBudget.limit(screen.maximumFramesPerSecond,onBattery:MotionBudget.unplugged,
+                mode:UserDefaults.standard.string(forKey:"motionBalance70") ?? "Automatic")
             clock.preferredFrameRateRange=CAFrameRateRange(minimum:min(60,maximum),maximum:maximum,preferred:maximum)
             displayClock=clock
             clock.add(to:.main,forMode:.common)
@@ -327,32 +378,33 @@ final class RenderSurface:NSView {
     }
     @objc private func onRefresh(_ sender:CADisplayLink){
         guard sender===displayClock else{return}
-        updatePose()
+        updatePose(presentation:sender.targetTimestamp)
     }
     private func finishClock(){
         displayClock?.invalidate()
         displayClock=nil
     }
-    private func updatePose(){
+    private func updatePose(presentation:TimeInterval?=nil){
         guard active,let key else{return}
         let now=CACurrentMediaTime()
         lastFrame=now
         updates+=1
-        let point=track.sample(now)
+        let predicted=min(now+0.005,max(now,presentation ?? now))
+        let point=track.sample(predicted)
         requested=point
         displayTarget(key)
-        if now<track.end {schedule();return}
+        if predicted<track.end {schedule();return}
         finishClock()
         // Keep neighbouring angles for reversals during a sweep. Release them
         // after the pointer settles, without starting an idle rendering loop.
         let id=generation
         let item=DispatchWorkItem{[weak self] in
             guard let self,self.generation==id else{return}
-            self.cache.trim(to:2)
+            self.cache.trim(to:self.requested == .zero ? 0:4)
             self.trim=nil
         }
         trim=item
-        DispatchQueue.main.asyncAfter(deadline:.now()+2,execute:item)
+        DispatchQueue.main.asyncAfter(deadline:.now()+1.5,execute:item)
     }
     private func displayTarget(_ key:Hub) {
         guard requested != lastBlend else{return}
@@ -419,6 +471,7 @@ final class RenderSurface:NSView {
                 }else{
                     for (p,frame) in results {self.cache.insert(frame,for:p)}
                 }
+                // A missing frame can now be submitted without waiting for another vsync.
                 self.displayTarget(key)
             }
         }
