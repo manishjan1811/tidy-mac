@@ -14,7 +14,7 @@ enum CopyAdvice:Equatable {
     }
     var color:Color {
         switch self {
-        case .keep,.blocked:return Color.cyan
+        case .keep,.blocked:return accent
         case .candidate:return mint
         case .review:return amber
         case .moved:return muted
@@ -69,9 +69,10 @@ enum CopyAdvice:Equatable {
 
 extension StateModel {
     func advice(_ s:Storage,_ i:Int,block:String?)->CopyAdvice {
-        if moved.contains(i){return .moved}
+        if wasMoved(i,s){return .moved}
         if protectedCopy[i]==i {return .keep}
         if let block {return .blocked(block)}
+        if s.nodes[i].dir {return .review("Moving a folder includes all its contents. Tidy will check the entire tree again before moving it.")}
         guard let ref=protectedCopy[i] else {
             return .review("No verified match for this item in this scan. Check the contents and backup before moving.")
         }
@@ -79,7 +80,9 @@ extension StateModel {
     }
     func trashPrompt(_ s:Storage,_ i:Int)->String {
         var text="Move to Trash\n"+s.path(i)
-        if let ref=protectedCopy[i],ref != i {
+        if s.nodes[i].dir {
+            text+="\n\nIncludes all "+countText(Int(s.nodes[i].end)-i-1)+" nested items. Close apps using them and check for original work."
+        } else if let ref=protectedCopy[i],ref != i {
             text+="\n\nKeep on Mac\n"+s.path(ref)+"\n\nTidy will compare both files again. Check project links, tags and companion files first."
         } else {
             text+="\n\nConfirm that you have a backup or no longer need this item."

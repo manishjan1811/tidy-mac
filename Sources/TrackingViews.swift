@@ -109,7 +109,7 @@ struct GrowthView:View {
                 metric("Grew 2+ times",String(m.comparison.lines.filter{$0.hits>=2}.count)+" paths")
             }
             if start.errors != end.errors {Label("Read errors changed from \(start.errors) to \(end.errors). Coverage can affect the comparison.",systemImage:"exclamationmark.triangle").foregroundStyle(.orange).font(.caption)}
-        }.padding(20).foregroundStyle(.white).background(.white.opacity(0.09),in:RoundedRectangle(cornerRadius:16))
+        }.panel(20)
     }
     func row(_ line:GrowthLine)->some View {
         HStack(spacing:12){
@@ -225,6 +225,7 @@ struct MonitorView:View {
                 Button("Measure now"){m.start(dataRoot)}.disabled(m.running)
             }.panel()
             VStack(alignment:.leading,spacing:14){
+                SettingsLink{Label("Appearance · "+(m.classic ? "Classic (6.0)":"Light review (6.1)"),systemImage:"paintpalette")}
                 HStack{Text("Power & performance").font(.title3.bold());Spacer();Button("Permissions…"){m.permissions()}}
                 Toggle("Animate section entrances and follow the pointer",isOn:$motionAllowed)
                 Toggle("Animate button glow, overview lighting and snow",isOn:$ambientLight).disabled(!motionAllowed)

@@ -43,6 +43,19 @@ final class StateModel: ObservableObject {
     var restoreControl:ScanControl?
     let indexQueue=DispatchQueue(label:"local.tidy.savedindex",qos:.utility)
     @Published var toolSearch=""
+    @Published var trashRequest:Int?
+    @Published var favourites=Set(UserDefaults.standard.stringArray(forKey:"favouriteTools61") ?? [])
+    func toggleFavourite(_ page:Page) {
+        if favourites.contains(page.rawValue) {favourites.remove(page.rawValue)}
+        else {favourites.insert(page.rawValue)}
+        UserDefaults.standard.set(Array(favourites),forKey:"favouriteTools61")
+    }
+    func requestMove(_ s:Storage,_ item:Int){
+        guard storage===s,!running else{return}
+        dismissPreview()
+        if blocked(s,item) != nil {selected=item;return}
+        trashRequest=item
+    }
     @Published var basket=UserDefaults.standard.stringArray(forKey:"tidy.review") ?? []
     @Published var guarded=UserDefaults.standard.stringArray(forKey:"tidy.keep") ?? []
     @Published var scanOrigin=Hub.home
@@ -51,7 +64,31 @@ final class StateModel: ObservableObject {
     @Published var mapMode="Tiles"
     @Published var drives=Drive.all()
     @Published var disk=Drive(dataRoot,"Mac • Data")
-    @Published var storage:Storage?
+    @Published var checked=Set<Int>()
+    @Published var disclosure=Set<Int>()
+    @Published var batchOpen=false
+    @Published var batchIssues=[Int:String]()
+    @Published var checkingBatch=false
+    @Published var inspectorOpen=true
+    @Published var categoriesOpen=true
+    @Published var duplicateSearch=""
+    @Published var duplicateSort="Size"
+    @Published var duplicateFocus:Int?
+    @Published var duplicateShow="All"
+    @Published var onlyChecked=false
+    @Published var trailCursor=[Request:ReviewPosition]()
+    @Published var managerSearch=""
+    @Published var categoryQuery=""
+    @Published var savedSort="Recent"
+    var anchor:Int?
+    var searchWork:DispatchWorkItem?
+    @Published var storage:Storage? {
+        didSet {
+            if oldValue !== storage {
+                clearReviewState()
+            }
+        }
+    }
     @Published var scanning=false
     @Published var scanPath=""
     @Published var scanStep=ScanStep.reading
@@ -64,7 +101,13 @@ final class StateModel: ObservableObject {
     var retryFull=false
     var deferredFinish:(()->Void)?
     var summaryVisible:Bool {!scanning && req.page.isHero && req.summary && storage != nil}
-    var compactRail:Bool {scanning || summaryVisible}
+    @Published var classic=UserDefaults.standard.bool(forKey:"classicReview61") {
+        didSet {
+            UserDefaults.standard.set(classic,forKey:"classicReview61")
+            dismissPreview()
+        }
+    }
+    var compactRail:Bool {scanning || summaryVisible || (managerVisible && !classic)}
     var stepFraction:Double? {stepTotal>0 ? min(1,Double(stepCount)/Double(stepTotal)):nil}
     func setPaused(_ on:Bool) {
         guard scanning else{return}
@@ -161,7 +204,7 @@ final class StateModel: ObservableObject {
         }
         return nil
     }
-    var running:Bool {restoring || savingIndex || scanning || background || duplicateRunning || comparingCopy || cacheBusy}
+    var running:Bool {checkingBatch || restoring || savingIndex || scanning || background || duplicateRunning || comparingCopy || cacheBusy}
     init(){
         do{
             history=try Journal().load().map{$0.withTempFamilies()}
@@ -198,7 +241,7 @@ final class StateModel: ObservableObject {
         }
     }
     func start(_ path:String,then target:Page?=nil,force:Bool=false){
-        guard !running,selected==nil else{message="Wait for the active task or stop it first.";return}
+        guard !running,selected==nil,!batchOpen else{message="Wait for the active task or stop it first.";return}
         dismissPreview();focusRow=nil;restoreControl?.stop();restoreControl=nil;enriching=false
         let origin=req.page
         let targetPage=self.destination(origin.hub)
@@ -276,7 +319,7 @@ final class StateModel: ObservableObject {
                 }
                 let index=outcome.storage,report=outcome.report
                 if !outcome.unchanged || self.storage !== index {
-                    self.duplicateCheck=nil;self.duplicateStatus="";self.protectedCopy=[:];self.duplicateLimit=25;self.moved=[]
+                    self.duplicateCheck=nil;self.duplicateStatus="";self.protectedCopy=[:];self.duplicateLimit=25;self.moved=[];self.clearReviewState()
                 }
                 self.trail=[];self.req=Request(page:self.scanOrigin.page)
                 self.storage=index;self.lastScan=report.date;self.analysis=insights
@@ -315,6 +358,12 @@ final class StateModel: ObservableObject {
         remember(result.storage,result.report.date,foreground:foreground,report:result.report)
     }
     func navigate(_ request:Request,remember:Bool=true){
+        searchWork?.cancel()
+        if remember && managerVisible && request != req {
+            trailCursor[req]=ReviewPosition(self)
+            if trailCursor.count>120 {trailCursor=trailCursor.filter{trail.contains($0.key) || $0.key==req}}
+        }
+        if request != req {disclosure=[];onlyChecked=false;managerSearch="";anchor=nil}
         dismissPreview();focusRow=nil
         queryControl?.stop();queryControl=nil
         if remember && request != req {trail.append(req);if trail.count>120 {trail.removeFirst()}}
@@ -343,11 +392,17 @@ final class StateModel: ObservableObject {
         }
     }
     func go(_ page:Page){
-        if scanning {return}
+        if scanning || batchOpen || trashRequest != nil {return}
         if page == .tools {toolSearch=""}
         navigate(Request(page:page))
     }
-    func back(){if let r=trail.popLast(){navigate(r,remember:false)}}
+    func back(){
+        if let r=trail.popLast(){
+            let state=trailCursor[r]
+            navigate(r,remember:false)
+            state?.restore(self)
+        }else if managerVisible {go(.tools)}
+    }
     func open(_ i:Int){
         guard let s=storage else{return}
         if s.nodes[i].dir && !s.nodes[i].mount && !s.nodes[i].cloud && (s.nodes[i].issue==0 || s.nodes[i].end>i+1) {
@@ -370,63 +425,28 @@ final class StateModel: ObservableObject {
     func blocked(_ s:Storage,_ i:Int)->String? {
         if s.path(i).hasPrefix(storageBase.path+"/"){return "Tidy keeps its own saved scans and history protected."}
         if protectedPath(s.path(i)){return "This location overlaps a protected path."}
-        if s.cloudSpans.contains(where:{$0.contains(i)}) {return "Synced contents are Finder-only."}
-        if moved.contains(i){return "Already moved to Trash."}
+        if s.cloudSpans.contains(where:{$0.overlaps(i..<Int(s.nodes[i].end))}) {return "Synced contents are Finder-only."}
+        if wasMoved(i,s){return "Already moved to Trash."}
         if let item=WorkspaceFolder.parts(s.path(i)),item.name.hasPrefix("mj-pico") || item.name.hasPrefix(watch.prefix){return "Tracked temp project. Review the Processes tab before using Finder."}
         if let issue=duplicateBlock(s,i){return issue}
         if let a=analysis,a.leftovers.contains(i){return "Review in Finder. An unmatched identifier may belong to another app."}
-        if s.cacheTarget(i) != nil {return s.restored ? "Refresh the scan before moving an entire cache folder.":nil}
+        if s.nodes[i].dir {
+            let span=i..<Int(s.nodes[i].end)
+            if protectedCopy.keys.contains(where:span.contains){return "This folder contains compared files. Review each duplicate separately to keep a reference copy."}
+            if moved.contains(where:span.contains){return "Items in this folder were moved. Refresh the scan first."}
+            if watch.folders.contains(where:{overlaps($0.path,s.path(i)) && watch.label($0)=="In use"}) {return "An active workspace overlaps this folder."}
+            if s.cacheTarget(i) != nil {return s.restored ? "Refresh the scan before moving an entire cache folder.":nil}
+            return s.folderBlock(i)
+        }
         return s.trashBlock(i)
     }
-    func trash(_ i:Int){
+    func trash(_ i:Int) {
         guard let s=storage,!running else{return}
-        if let reason=blocked(s,i){selected=nil;message=reason;return}
-        dismissPreview();selected=nil
-        if let target=s.cacheTarget(i){
-            cacheBusy=true
-            DispatchQueue.global(qos:.userInitiated).async{
-                let ok=s.verifyCache(i)
-                DispatchQueue.main.async{
-                    self.cacheBusy=false
-                    guard ok,self.storage===s,s.cacheTarget(i)==target,s.liveDirectory(i) else {self.message="Cache changed or contains protected items. Review in Finder.";return}
-                    self.performTrash(s,i)
-                }
-            }
-            return
-        }
-        if let keeper=protectedCopy[i] {
-            let versions=copyStamps
-            comparingCopy=true
-            DispatchQueue.global(qos:.userInitiated).async{
-                let same=(try? DuplicateCheck.equal(s,keeper,i,ScanControl(),expected:versions))==true
-                DispatchQueue.main.async{
-                    self.comparingCopy=false
-                    guard same,self.storage===s,self.protectedCopy[i]==keeper,!self.moved.contains(keeper) else{self.message="Reference copy missing or different. Rescan first.";return}
-                    self.moveFile(i)
-                }
-            }
-        }else{moveFile(i)}
-    }
-    private func moveFile(_ i:Int){
-        guard let s=storage, !moved.contains(i) else{return}
+        if let why=blocked(s,i){selected=nil;message=why;return}
         selected=nil
-        if let why=s.trashBlock(i){message=why;return}
-        performTrash(s,i)
+        moveConfirmed([i],in:s)
     }
-    private func performTrash(_ s:Storage,_ i:Int){
-        guard storage===s,blocked(s,i)==nil else{message="The item's status changed. Inspect it again.";return}
-        do {
-            var result:NSURL?
-            let p=s.path(i)
-            try FileManager.default.trashItem(at:URL(fileURLWithPath:p),resultingItemURL:&result)
-            receipts.insert(TrashReceipt(original:p,destination:result?.path,bytes:s.nodes[i].bytes,time:Date()),at:0)
-            receipts=Array(receipts.prefix(200))
-            do {try TrashReceipt.save(receipts)} catch {autoError="The move succeeded but its receipt could not be saved."}
-            basket.removeAll{$0==p};saveLists()
-            moved.insert(i)
-            message="Moved one item to Trash. You can use Put Back in Finder. Rescan to update totals. Space is reclaimed only after Trash is emptied."
-        } catch {message=error.localizedDescription}
-    }
+
 }
 
 extension StateModel {
@@ -537,6 +557,7 @@ extension StateModel {
     func compareFiles(){
         guard let s=storage,!running else{return}
         let c=ScanControl(),mode=duplicateType,minimum=duplicateMin
+        dismissPreview();focusRow=nil;duplicateFocus=nil;duplicateShow="All";duplicateSearch=""
         duplicateCheck=nil;duplicateRunning=true;duplicateControl=c;duplicateLimit=25
         duplicateStatus="Grouping local files by length…"
         c.report={ [weak self] n,text in DispatchQueue.main.async{self?.duplicateStatus="\(n) of "+text} }

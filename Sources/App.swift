@@ -5,8 +5,8 @@ func countText(_ n:Int)->String {n.formatted(.number)}
 func heading(_ label:String)->some View { Text(label.uppercased()).font(.system(size:10,weight:.bold)).tracking(1.15).foregroundStyle(muted) }
 extension View {
     func panel(_ p:CGFloat=16)->some View {
-        self.padding(p).background(LinearGradient(colors:[Color.white.opacity(0.123),Color.white.opacity(0.061)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:16))
-            .overlay(RoundedRectangle(cornerRadius:16).stroke(LinearGradient(colors:[.white.opacity(0.25),.white.opacity(0.105)],startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:0.85))
+        self.padding(p).background(Color.primary.opacity(0.075),in:RoundedRectangle(cornerRadius:14))
+            .overlay(RoundedRectangle(cornerRadius:14).stroke(Color.primary.opacity(0.115),lineWidth:0.8).allowsHitTesting(false))
     }
 }
 struct Meter:View {
@@ -36,14 +36,15 @@ struct ScanMenu:View {
         }label:{Label("Scan location",systemImage:"internaldrive")}.fixedSize()
     }
 }
-struct StorageRow: View {
+struct ClassicStorageRow: View {
     @ObservedObject var m:StateModel
     let s:Storage
     let i:Int
     let base:Int64
     var n:STNode{s.nodes[i]}
     var body:some View {
-        HStack(spacing:12){
+        HStack(spacing:10){
+            CheckItem(m:m,s:s,i:i)
             Button{m.pickRow(i)}label:{
                 HStack(spacing:11){
                     Image(systemName:n.cloud ? "icloud" : n.linked ? "link" : n.dir ? "folder.fill":icons[Int(n.kind)]).font(.system(size:18)).foregroundStyle(n.dir ? accent:sea).frame(width:24)
@@ -59,7 +60,7 @@ struct StorageRow: View {
                         Text(signedSize(delta)).font(.caption.monospacedDigit()).foregroundStyle(delta>0 ? amber:mint).help("Mac history change for this path")
                     }
                     VStack(alignment:.trailing,spacing:4){
-                        Text(n.dir ? countText(Int(n.end)-i-1)+" items":n.category).lineLimit(1)
+                        Text(n.dir ? (Int(n.end)-i==2 ? "1 item":countText(Int(n.end)-i-1)+" items"):n.category).lineLimit(1)
                         if n.modified>0 {Text(Date(timeIntervalSince1970:Double(n.modified)),format:.dateTime.day().month(.abbreviated).year())}
                     }.foregroundStyle(muted).font(.caption).frame(width:114,alignment:.trailing)
                     VStack(alignment:.trailing,spacing:6){
@@ -73,6 +74,7 @@ struct StorageRow: View {
                 Button{m.pickRow(i);m.showPreview(i)}label:{Image(systemName:"eye")}.help("Quick Look · Space").disabled(n.cloud || n.issue != 0)
             }
             Button{m.dismissPreview();m.selected=i}label:{Image(systemName:"info.circle")}.help("Inspect & review")
+            if n.dir {Button{m.open(i)}label:{Image(systemName:"chevron.right")}.help("Open folder")}
             Button{m.reveal(i)}label:{Image(systemName:"magnifyingglass")}.help("Show in Finder")
         }.buttonStyle(.borderless).padding(.vertical,10).padding(.horizontal,10)
             .background(RoundedRectangle(cornerRadius:9).fill(m.focusRow==i ? accent.opacity(0.23):.clear))
@@ -82,12 +84,84 @@ struct StorageRow: View {
             .contextMenu {
                 if n.file {Button("Quick Look"){m.pickRow(i);m.showPreview(i)}.disabled(n.cloud)}
                 Button("Inspect"){m.dismissPreview();m.selected=i}
-                Button("Protect this location"){m.protect(s.path(i))}
+                ProtectionButton(m:m,path:s.path(i))
+                Button("Move to Trash…",role:.destructive){m.requestMove(s,i)}
                 Button("Toggle review list"){m.review(s.path(i))}.disabled(m.protectedPath(s.path(i)))
                 Button("Show in Finder"){m.reveal(i)}
                 Button("Copy path"){m.copyPath(i)}
                 if i>0 {Button("Open parent"){m.open(Int(n.parent))}}
             }
+    }
+}
+struct StorageRow:View {
+    @ObservedObject var m:StateModel
+    let s:Storage
+    let i:Int
+    let base:Int64
+    var depth=0
+    var n:STNode{s.nodes[i]}
+    var expandable:Bool {n.dir && !n.cloud && !n.mount && n.end>i+1 && depth<4}
+    var body:some View {
+        if m.classic {
+            ClassicStorageRow(m:m,s:s,i:i,base:base)
+        }else{
+        let path=s.path(i)
+        HStack(spacing:7){
+            CheckItem(m:m,s:s,i:i)
+            Button{m.pickRow(i)}label:{
+                HStack(spacing:9){
+                    Image(systemName:n.cloud ? "icloud":n.linked ? "link":n.dir ? "folder.fill":icons[Int(n.kind)])
+                        .font(.system(size:19)).foregroundStyle(n.dir ? Color(rgb:0x277CB6):sea).frame(width:23)
+                    VStack(alignment:.leading,spacing:3){
+                        Text(s.name(i)).font(.system(size:14,weight:.medium)).lineLimit(1).truncationMode(.middle)
+                        Text(path).font(.system(size:12)).foregroundStyle(muted).lineLimit(1).truncationMode(.middle)
+                        if let warning=n.warning {Text(warning).font(.caption).foregroundStyle(amber).lineLimit(1)}
+                        else if let delta=m.deltaForPath(path),delta != 0 {Text("Change  "+signedSize(delta)).font(.caption).foregroundStyle(delta>0 ? amber:mint)}
+                    }.frame(maxWidth:.infinity,alignment:.leading)
+                    VStack(alignment:.trailing,spacing:3){
+                        Text(n.issue != 0 && n.bytes==0 ? "Unknown":size(n.bytes)).font(.system(size:13,weight:.semibold)).monospacedDigit()
+                        if n.dir {Text(Int(n.end)-i==2 ? "1 item":countText(Int(n.end)-i-1)+" items").font(.caption).foregroundStyle(muted)}
+                        else if n.modified>0 {Text(Date(timeIntervalSince1970:Double(n.modified)),format:.dateTime.month(.abbreviated).day().year()).font(.caption).foregroundStyle(muted)}
+                        Meter(ratio:Double(n.bytes)/Double(max(base,1)),color:n.dir ? accent:sea)
+                    }.frame(width:87)
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain).help(path).accessibilityAddTraits(m.focusRow==i ? .isSelected:[])
+            Button{m.review(path)}label:{Image(systemName:m.basket.contains(path) ? "bookmark.fill":"bookmark")}.disabled(m.protectedPath(path)).help("Toggle review list").accessibilityLabel("Toggle review list")
+            if n.file {
+                Button{m.pickRow(i);m.showPreview(i)}label:{Image(systemName:"eye")}.disabled(n.cloud || n.issue != 0).help("Quick Look · Space").accessibilityLabel("Quick Look")
+            }
+            Button{m.dismissPreview();m.selected=i}label:{Image(systemName:"info.circle")}.accessibilityLabel("Inspect and review").help("Inspect and review")
+            if n.dir {
+                Button{if expandable {m.toggleDisclosure(i)}else{m.open(i)}}label:{
+                    Image(systemName:expandable && m.disclosure.contains(i) ? "chevron.down":"chevron.right")
+                        .frame(width:18,height:28)
+                }.help(expandable ? "Expand or collapse":"Open folder").accessibilityLabel(expandable ? "Toggle contents":"Open folder")
+            }
+        }.buttonStyle(.borderless).padding(.horizontal,9).frame(minHeight:depth==0 ? 66:51)
+            .background(RoundedRectangle(cornerRadius:10).fill(m.focusRow==i ? Color(rgb:0xE6E2ED):m.checked.contains(i) ? Color(rgb:0xF8EDFA):.clear))
+            .contentShape(Rectangle()).id(i)
+            .contextMenu {
+                if n.dir {Button("Open folder"){m.open(i)}}
+                if n.file {Button("Quick Look"){m.pickRow(i);m.showPreview(i)}.disabled(n.cloud)}
+                Button("Inspect"){m.dismissPreview();m.selected=i}
+                ProtectionButton(m:m,path:path)
+                Button("Toggle review list"){m.review(path)}.disabled(m.protectedPath(path))
+                Button("Show in Finder"){m.reveal(i)}
+                Button("Copy path"){m.copyPath(i)}
+                if i>0 {Button("Open parent"){m.open(Int(n.parent))}}
+                Divider()
+                Button("Move to Trash…",role:.destructive){m.requestMove(s,i)}
+            }
+        if expandable && m.disclosure.contains(i) {
+            let children=s.children(i)
+            LazyVStack(spacing:0){
+                ForEach(children,id:\.self){child in
+                    StorageRow(m:m,s:s,i:child,base:n.bytes,depth:depth+1)
+                }
+                Button("Explore all in "+s.name(i)){m.open(i)}.buttonStyle(.link).padding(.vertical,6)
+            }.padding(.leading,10).overlay(alignment:.leading){Rectangle().fill(.secondary.opacity(0.3)).frame(width:1)}.padding(.leading,12)
+        }
+        }
     }
 }
 struct Overview:View {
@@ -150,7 +224,7 @@ struct CategoryRows:View {
                 Button{m.navigate(Request(page:.types,kind:k))}label:{
                     HStack(spacing:12){
                         Image(systemName:icons[k]).foregroundStyle(palette[k%palette.count]).frame(width:22)
-                        Text(groups[k]).frame(width:148,alignment:.leading)
+                        Text(groups[k]).frame(maxWidth:148,alignment:.leading)
                         Text(countText(t.count)).foregroundStyle(muted).frame(width:85,alignment:.trailing)
                         Meter(ratio:Double(t.bytes)/Double(max(1,s.nodes[0].bytes)),color:palette[k%palette.count])
                         Text(size(t.bytes)).bold().frame(width:93,alignment:.trailing)
@@ -176,7 +250,7 @@ struct BrowserPane:View {
         case .hidden:return "Hidden items directly inside this scan root. Explorer also includes hidden entries inside every subfolder."
         case .renders:return "Render, proxy and export folders plus videos ≥50 MB with output-like names unchanged for 30 days. These may be your only masters. Check the source project in its editor."
         case .remnants:return "Review leads only. These cache or support folders are ≥1 MB and at least 30 days old. No installed app matched the identifier. Helpers, plug-ins and renamed apps can still use them. Finder review only."
-        case .folder:return "Click a folder to go deeper. Search checks every filename below this location."
+        case .folder:return m.classic ? "Double-click a folder to open it. Press Space on a file to preview." : "Click to inspect, use the chevron to expand, or double-click to open. Search includes subfolders."
         case .types:return "Each file belongs to one category, based on location and extension. Other files includes unmatched data. Apple’s System Data can span multiple categories."
         case .big:return "All regular files using at least 1 MB locally. Sizes shown are allocated blocks. Inspect a file to compare its logical size."
         case .users:return "Home folders show where files live. Ownership counts files across the whole scan. These views overlap."
@@ -194,28 +268,34 @@ struct BrowserPane:View {
     }
     var filters:some View {
         HStack(spacing:8){
-            TextField(r.page == .folder ? "Search subtree and press Return":"Filter names and press Return",text:$m.typed)
-                .textFieldStyle(.roundedBorder).onSubmit{filter{$0.search=m.typed.trimmingCharacters(in:.whitespacesAndNewlines)}}
-            if !r.search.isEmpty {Button{filter{$0.search=""}}label:{Image(systemName:"xmark.circle.fill")}.buttonStyle(.plain)}
+            Menu(r.fileGroup){
+                ForEach(["All","Folders","Files","Photos","Videos","Audio","Archives"],id:\.self){v in
+                    Button(v){filter{$0.fileGroup=v}}
+                }
+            }.frame(maxWidth:105)
             Menu(r.minimum==0 ? "All sizes":"≥ "+size(r.minimum)){
                 ForEach([Int64(0),10_000_000,100_000_000,1_000_000_000,5_000_000_000],id:\.self){v in
                     Button(v==0 ? "All sizes":"≥ "+size(v)){filter{$0.minimum=v}}
                 }
-            }.frame(width:113)
-            Menu(r.sort.rawValue){
-                ForEach(SortOrder.allCases,id:\.self){v in Button(v.rawValue){filter{$0.sort=v}}}
-            }.frame(width:151)
-        }
+            }.frame(maxWidth:112)
+            Menu(r.ageDays==0 ? "Modified":"Older than \(r.ageDays)d"){
+                ForEach([0,7,30,90,365],id:\.self){days in Button(days==0 ? "Any date":"Modified over \(days) days ago"){filter{$0.ageDays=days}}}
+            }.frame(maxWidth:120)
+            Spacer(minLength:0)
+            Button{m.onlyChecked.toggle();m.offset=0}label:{Image(systemName:m.onlyChecked ? "checkmark.square.fill":"checkmark.square")}.help("Show selected only").accessibilityLabel("Show selected only")
+            Button("Reset"){m.onlyChecked=false;filter{$0.minimum=0;$0.fileGroup="All";$0.search="";$0.ageDays=0;$0.sort = .disk;$0.reverse=false}}
+        }.controlSize(.small)
     }
     var pages:some View {
-        HStack {
-            Text(m.rows.isEmpty ? "0 items":"\(countText(m.offset+1))–\(countText(min(m.rows.count,m.offset+m.pageSize))) of \(countText(m.rows.count))").monospacedDigit().foregroundStyle(muted)
+        let count=m.selectionRows.count
+        return HStack {
+            Text(count==0 ? "0 items":"\(countText(m.offset+1))–\(countText(min(count,m.offset+m.pageSize))) of \(countText(count))").monospacedDigit().foregroundStyle(muted)
             Spacer()
-            if m.rows.count>m.pageSize {
+            if count>m.pageSize {
                 Button("First"){m.offset=0}.disabled(m.offset==0)
                 Button("Previous"){m.offset=max(0,m.offset-m.pageSize)}.disabled(m.offset==0)
-                Button("Next"){m.offset+=m.pageSize}.disabled(m.offset+m.pageSize>=m.rows.count)
-                Button("Last"){m.offset=(m.rows.count-1)/m.pageSize*m.pageSize}.disabled(m.offset+m.pageSize>=m.rows.count)
+                Button("Next"){m.offset+=m.pageSize}.disabled(m.offset+m.pageSize>=count)
+                Button("Last"){m.offset=(count-1)/m.pageSize*m.pageSize}.disabled(m.offset+m.pageSize>=count)
             }
         }.font(.callout)
     }
@@ -226,7 +306,7 @@ struct BrowserPane:View {
                 let t=s.owners[uid]!
                 Button{m.navigate(Request(page:.users,owner:uid))}label:{
                     HStack{
-                        Label(m.username(uid),systemImage:"person.crop.circle").frame(width:170,alignment:.leading)
+                        Label(m.username(uid),systemImage:"person.crop.circle").frame(maxWidth:135,alignment:.leading)
                         Meter(ratio:Double(t.bytes)/Double(max(1,s.nodes[0].bytes)))
                         Text(countText(t.count)+" files").frame(width:120,alignment:.trailing).foregroundStyle(muted)
                         Text(size(t.bytes)).bold().frame(width:100,alignment:.trailing)
@@ -239,15 +319,10 @@ struct BrowserPane:View {
     var body:some View {
         VStack(alignment:.leading,spacing:15){
             Text(description).foregroundStyle(muted).fixedSize(horizontal:false,vertical:true)
-            HStack(spacing:8){
-                Image(systemName:"eye")
-                Text("Select a file, then press Space to preview")
-                Spacer()
-                Text("↑ ↓ Browse   ·   Return Inspect").foregroundStyle(muted)
-            }.font(.callout).foregroundStyle(.white.opacity(0.92))
+
             if r.page == .types && r.kind==nil { CategoryRows(m:m,s:s) }
             else {
-                RelatedTools(m:m)
+                if m.classic || !m.categoriesOpen {ScrollView(.horizontal){RelatedTools(m:m)}}
                 if r.page == .dev {DeveloperPanel(m:m)}
                 if r.page == .gaps {
                     HStack{
@@ -283,16 +358,21 @@ struct BrowserPane:View {
                 if m.busy || (m.enriching && [Page.dev,.renders,.remnants].contains(r.page)) {ProgressView("Organizing results…").frame(maxWidth:.infinity).padding(35)}
                 else {
                     pages
-                    if m.rows.isEmpty {
-                        Text("No matching entries in this scan. Try a wider location or check Scan coverage.").frame(maxWidth:.infinity).padding(24).foregroundStyle(muted).panel()
+                    if m.selectionRows.isEmpty {
+                        VStack(spacing:10){
+                            StudioArt(hub:r.page.hub,edge:96)
+                            Text(m.onlyChecked ? "No selected items here":"No matches in "+r.page.rawValue).font(.headline)
+                            Text("Reset the filters, try a wider scan or check coverage.").foregroundStyle(muted)
+                            Button("Scan coverage"){m.go(.gaps)}
+                        }.frame(maxWidth:.infinity).padding(22)
                     } else {
                         LazyVStack(spacing:0) {
-                            ForEach(m.rows.dropFirst(m.offset).prefix(m.pageSize),id:\.self){i in
+                            ForEach(m.selectionRows.dropFirst(m.offset).prefix(m.pageSize),id:\.self){i in
                                 StorageRow(m:m,s:s,i:i,base:s.nodes[m.rows.first ?? 0].bytes)
                                 Divider().opacity(0.45)
                             }
                         }.panel(6)
-                        if m.rows.count>m.pageSize {pages}
+                        if m.selectionRows.count>m.pageSize {pages}
                     }
                     if r.page == .users && r.owner==nil { owners }
                 }
@@ -358,7 +438,7 @@ struct Inspector:View {
             }
             if n.modified>0 {line("Last modified",Date(timeIntervalSince1970:Double(n.modified)).formatted())}
             if let w=n.warning {line("Coverage",w)}
-            if m.protectedPath(s.path(i)) {Label("Protected location",systemImage:"lock.fill").foregroundStyle(mint)}
+            if m.protectedPath(s.path(i)) {ProtectionInfo(m:m,path:s.path(i))}
             Text(s.advice(i)).font(.callout).fixedSize(horizontal:false,vertical:true).frame(maxWidth:.infinity,alignment:.leading).panel(12)
             if let cache=s.cacheTarget(i) {
                 Text(cache+" • Quit the tool first. This moves the entire cache folder, including nested files. Offline installs or builds may need downloads.").foregroundStyle(.orange).fixedSize(horizontal:false,vertical:true)
@@ -367,15 +447,15 @@ struct Inspector:View {
             }}.frame(maxHeight:415)
             HStack{
                 Button(m.basket.contains(s.path(i)) ? "Unsave":"Save"){m.review(s.path(i))}.disabled(m.protectedPath(s.path(i)))
-                Button("Protect"){m.protect(s.path(i));m.selected=nil}.disabled(m.protectedPath(s.path(i)))
+                ProtectionButton(m:m,path:s.path(i))
                 Button("Copy path"){m.copyPath(i)}
                 Button("Show in Finder"){m.reveal(i)}
                 Spacer()
                 if n.dir && n.issue==0 && !n.cloud && !n.mount {Button("Explore"){m.selected=nil;m.open(i)}.buttonStyle(.borderedProminent)}
-                if !n.dir || s.cacheTarget(i) != nil {Button("Move to Trash…",role:.destructive){m.confirm=true}.disabled(reason != nil || m.running)}
+                Button("Move to Trash…",role:.destructive){m.confirm=true}.disabled(reason != nil || m.running).help(reason ?? "Review before moving")
             }
         }.padding(24).frame(width:740)
-        .alert(n.dir ? "Move this entire cache folder to Trash?" : "Move this file to Trash?",isPresented:$m.confirm){
+        .alert(n.dir ? "Move this folder and all its contents to Trash?" : "Move this file to Trash?",isPresented:$m.confirm){
             Button("Cancel",role:.cancel){}
             Button("Move to Trash",role:.destructive){m.trash(i)}
         }message:{Text(m.trashPrompt(s,i))}

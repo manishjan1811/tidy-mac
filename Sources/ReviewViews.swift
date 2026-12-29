@@ -18,10 +18,17 @@ struct Tile:Identifiable {
         return layout(Array(input.prefix(split)),in:a)+layout(Array(input.dropFirst(split)),in:b)
     }
 }
+final class HoveredTile:ObservableObject {@Published var value:Int?}
 struct StorageMap:View {
     @ObservedObject var m:StateModel
     let s:Storage
     var root:Int {m.req.folder}
+    @StateObject private var hover=HoveredTile()
+    var ancestors:[Int] {
+        var result=[root],id=root
+        while id>0 {id=Int(s.nodes[id].parent);result.append(id)}
+        return result.reversed()
+    }
     var items:[Tile] {
         var children=[Tile](),j=root+1
         while j<Int(s.nodes[root].end){
@@ -39,6 +46,7 @@ struct StorageMap:View {
     func select(_ id:Int){
         if id<0 {m.open(root)}
         else if s.nodes[id].dir {m.navigate(Request(page:.map,folder:id))}
+        else if m.req.page == .map {m.pickRow(id);m.inspectorOpen=true}
         else {m.selected=id}
     }
     func tile(_ item:Tile,_ index:Int)->some View {
@@ -54,18 +62,30 @@ struct StorageMap:View {
                     }.foregroundStyle(.white).padding(9)
                 }
             }.frame(width:max(0,rect.width-3),height:max(0,rect.height-3)).clipped()
-        }.buttonStyle(.plain).position(x:rect.midX,y:rect.midY).help(label+" • "+size(item.bytes))
+        }.buttonStyle(.plain)
+            .overlay(RoundedRectangle(cornerRadius:7).stroke(hover.value==item.id ? berry:Color.clear,lineWidth:3))
+            .onHover{hover.value=$0 ? item.id:nil}
+            .accessibilityLabel(label+" "+size(item.bytes))
+            .position(x:rect.midX,y:rect.midY).help(label+" • "+size(item.bytes))
     }
     var body:some View {
         let data=items
         VStack(alignment:.leading,spacing:14){
             HStack{
                 Button("Up"){m.navigate(Request(page:.map,folder:Int(s.nodes[root].parent)))}.disabled(root==0)
-                Text(size(s.nodes[root].bytes)+" on disk").font(.title3.bold())
+                Text(size(s.nodes[root].bytes)).font(.headline).lineLimit(1)
                 Spacer()
                 Picker("",selection:$m.mapMode){Text("Tiles").tag("Tiles");Text("Radial").tag("Radial")}.labelsHidden().pickerStyle(.segmented).frame(width:142)
                 Picker("",selection:$m.mapLimit){ForEach([8,12,24,48],id:\.self){n in Text("Top \(n)").tag(n)}}.frame(width:116)
                 Button("List view"){m.open(root)}
+            }
+            ScrollView(.horizontal){
+                HStack{
+                    ForEach(ancestors,id:\.self){i in
+                        Button(i==0 ? m.disk.name:s.name(i)){m.navigate(Request(page:.map,folder:i))}.buttonStyle(.link).disabled(i==root)
+                        if i != root {Image(systemName:"chevron.right").font(.caption)}
+                    }
+                }
             }
             Text("Area represents allocated bytes. Click a folder to zoom in, a file to inspect it, or Other items for the full list.").foregroundStyle(muted)
             if !data.isEmpty {
@@ -77,7 +97,11 @@ struct StorageMap:View {
                     }
                 }.frame(height:350)}
                 VStack(spacing:0){
-                    ForEach(data.filter{$0.id>=0}){t in StorageRow(m:m,s:s,i:t.id,base:s.nodes[root].bytes)}
+                    ForEach(data.filter{$0.id>=0}){t in
+                        StorageRow(m:m,s:s,i:t.id,base:s.nodes[root].bytes)
+                            .background(hover.value==t.id ? berry.opacity(0.1):.clear)
+                            .onHover{hover.value=$0 ? t.id:nil}
+                    }
                 }.panel(8)
             }else{Text("No allocated regular file data here.").panel()}
         }
@@ -95,13 +119,15 @@ struct DuplicateView:View {
                 Label("Use Review to see both paths. Only you can confirm a move to Trash.",systemImage:"checkmark.shield").font(.callout.weight(.medium)).foregroundStyle(mint)
             }
             VStack(alignment:.leading,spacing:12){
-                HStack{
+                VStack(alignment:.leading,spacing:8){
                     Picker("",selection:$m.duplicateType){ForEach(["All files","Photos","Videos"],id:\.self){Text($0).tag($0)}}.pickerStyle(.segmented).frame(maxWidth:325)
+                    HStack{
                     Picker("",selection:$m.duplicateMin){
                         ForEach([Int64(1),100_000,1_000_000,10_000_000,100_000_000,1_000_000_000],id:\.self){k in Text(k==1 ? "Any size":"≥ "+size(k)).tag(k)}
                     }.frame(width:130)
                     Spacer()
                     Button("Compare files"){m.compareFiles()}.buttonStyle(.borderedProminent).disabled(m.stale)
+                    }
                 }.disabled(m.running)
                 if m.duplicateRunning {HStack{ProgressView().controlSize(.small);Text(m.duplicateStatus).lineLimit(1);Spacer();Button("Stop"){m.duplicateControl?.stop()}}}
                 else if !m.duplicateStatus.isEmpty {Text(m.duplicateStatus)}
@@ -116,22 +142,7 @@ struct DuplicateView:View {
                 } else {
                     Text("Review both paths before moving. Tidy rechecks the bytes and keeps a reference. Shared blocks can reduce space recovered.").foregroundStyle(muted).fixedSize(horizontal:false,vertical:true)
                 }
-                LazyVStack(spacing:14){
-                    ForEach(check.results.prefix(m.duplicateLimit)){group in
-                        LazyVStack(alignment:.leading,spacing:2){
-                            HStack{
-                                Text("\(group.ids.count) copies  ·  "+size(group.length)+" each").font(.headline)
-                                Spacer()
-                                Label("Byte match at comparison",systemImage:"checkmark.seal.fill").font(.callout).foregroundStyle(mint)
-                            }
-                            ForEach(group.ids,id:\.self){id in
-                                if id != group.id {Divider()}
-                                CopyRow(m:m,s:s,id:id,length:group.length)
-                            }
-                        }.panel()
-                    }
-                }
-                if check.results.count>m.duplicateLimit {Button("Show more groups"){m.duplicateLimit+=25}}
+                if !check.results.isEmpty {ComparePane(m:m,s:s)}
             }
         }
         .onChange(of:m.duplicateMin){_,_ in m.duplicateCheck=nil}

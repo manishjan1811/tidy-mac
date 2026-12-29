@@ -162,6 +162,9 @@ struct MainView:View {
                     .allowsHitTesting(false)
                 HStack(spacing:0){
                     Sidebar(m:m).frame(width:layout.sidebar)
+                    if m.managerVisible && !m.classic {
+                        Manager(m:m).padding(.top,10).padding(.trailing,8).padding(.bottom,8)
+                    } else {
                     VStack(spacing:0){
                         if m.compactRail {PhaseHeader(m:m)} else {TopLine(m:m)}
                         if m.interrupted && !m.scanning {
@@ -171,6 +174,7 @@ struct MainView:View {
                                 Button("Dismiss"){m.interrupted=false}
                             }.font(.callout).padding(.bottom,4)
                         }
+                        if m.managerVisible && m.classic {ClassicActions(m:m)}
                         if !m.compactRail && m.req.page == .home {
                             AccessBanner(status:m.accessStatus,model:m)
                         }
@@ -185,6 +189,7 @@ struct MainView:View {
                         }else{ReportShell(compact:layout.column<415,m:m)}
                     }.frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.top)
                         .animation(reduced ? nil:.easeOut(duration:0.3),value:m.summaryVisible)
+                    }
                 }
             }
         }.ignoresSafeArea(.container,edges:.top).frame(minWidth:970,minHeight:654)
@@ -195,7 +200,18 @@ struct MainView:View {
         .onDisappear{m.dismissPreview()}
         .onReceive(NotificationCenter.default.publisher(for:NSApplication.willResignActiveNotification)){_ in m.dismissPreview()}
         .sheet(isPresented:Binding(get:{m.selected != nil},set:{if !$0{m.selected=nil}})){
-            if let i=m.selected,let s=m.storage,i<s.count {Inspector(m:m,s:s,i:i)}
+            if let i=m.selected,let s=m.storage,i<s.count {
+                Inspector(m:m,s:s,i:i).tint(m.classic ? accent:berry).preferredColorScheme(m.classic ? .dark:.light)
+            }
+        }
+        .sheet(isPresented:$m.batchOpen){
+            if let s=m.storage {SelectionSheet(m:m,s:s).tint(berry).preferredColorScheme(.light)}
+        }
+        .alert("Move to Trash?",isPresented:Binding(get:{m.trashRequest != nil},set:{if !$0{m.trashRequest=nil}}),presenting:m.trashRequest){i in
+            Button("Cancel",role:.cancel){}
+            Button("Move to Trash",role:.destructive){m.trash(i)}
+        }message:{i in
+            if let s=m.storage,s.nodes.indices.contains(i){Text(m.trashPrompt(s,i))}
         }
         .alert("Stop this scan?",isPresented:$m.confirmStop){
             Button("Resume",role:.cancel){m.setPaused(false)}
@@ -224,6 +240,7 @@ struct MainView:View {
                 Button("Permissions & Full Disk Access…"){model.permissions()}.disabled(model.accessPresented || model.scanning || model.selected != nil)
             }
         }
+        Settings {AppearanceSettings(m:model)}
         MenuBarExtra {
             MenuControls(m:model)
         }label:{Text((model.free<Int64(model.warningGB)*1_000_000_000 ? "⚠ " : "")+size(model.free)+" free")}

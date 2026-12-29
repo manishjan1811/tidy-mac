@@ -39,6 +39,11 @@ enum ToolCatalog {
     }
     // The gallery reads existing aggregates. Opening it never enumerates the disk.
     static func status(_ page:Page,_ m:StateModel)->String? {
+        guard let value=rawStatus(page,m) else{return nil}
+        if ["1 apps","1 files","1 homes","1 items","1 gaps","1 groups","1 readings"].contains(value) {return String(value.dropLast())}
+        return value
+    }
+    private static func rawStatus(_ page:Page,_ m:StateModel)->String? {
         if page.needsIndex && m.storage == nil {return m.restoring ? "Opening…":"Scan needed"}
         switch page {
         case .recent:return m.recents.isEmpty ? "No saved scans":"\(m.recents.count) saved"
@@ -78,11 +83,15 @@ struct ToolsView:View {
     @ObservedObject var m:StateModel
     @FocusState var focused:Bool
     var body:some View {
-        let matching=ToolCatalog.search(m.toolSearch)
+        let results=ToolCatalog.search(m.toolSearch)
+        let matching=results.filter{m.favourites.contains($0.rawValue)}+results.filter{!m.favourites.contains($0.rawValue)}
         VStack(alignment:.leading,spacing:24){
             HStack(spacing:20){
                 VStack(alignment:.leading,spacing:8){
-                    Text("All tools").font(.system(size:43,weight:.regular)).tracking(-0.3)
+                    HStack(spacing:12){
+                        SettingsLink{Image(systemName:"gearshape.fill").font(.title2)}.buttonStyle(.plain).accessibilityLabel("Appearance settings").help("Appearance · ⌘,")
+                        Text("All tools").font(.system(size:43,weight:.regular)).tracking(-0.3)
+                    }
                     if let s=m.storage,let time=m.lastScan {
                         HStack(spacing:8) {
                             Button {m.go(.recent)}label:{
@@ -113,12 +122,25 @@ struct ToolsView:View {
                     .background(.white.opacity(0.12),in:RoundedRectangle(cornerRadius:12))
                     .overlay(RoundedRectangle(cornerRadius:12).stroke(.white.opacity(focused ? 0.38:0.18)))
             }
+            HStack{
+                Text("\(matching.count) of \(ToolCatalog.items.count) tools").foregroundStyle(muted)
+                Spacer()
+                if !m.favourites.isEmpty {Label("Favourites first",systemImage:"star.fill").foregroundStyle(amber)}
+                ScanMenu(m:m).disabled(m.running)
+            }.font(.callout)
             if matching.isEmpty {
                 ContentUnavailableView.search(text:m.toolSearch)
             }else{
                 LazyVGrid(columns:[GridItem(.adaptive(minimum:237),spacing:16)],spacing:16){
                     ForEach(matching,id:\.self){p in
                         ToolCard(page:p,status:ToolCatalog.status(p,m)){m.go(p)}
+                            .overlay(alignment:.bottomLeading){
+                                Button{m.toggleFavourite(p)}label:{
+                                    Image(systemName:m.favourites.contains(p.rawValue) ? "star.fill":"star")
+                                        .foregroundStyle(m.favourites.contains(p.rawValue) ? amber:muted)
+                                        .frame(width:32,height:32)
+                                }.buttonStyle(.plain).padding(17).help("Toggle favourite").accessibilityLabel("Toggle favourite "+p.rawValue)
+                            }
                     }
                 }
             }

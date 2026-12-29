@@ -115,7 +115,7 @@ enum Page: String, CaseIterable {
     }
 }
 enum SortOrder:String,CaseIterable {case disk="Size on disk", logical="File size", old="Oldest modified", recent="Newest modified", name="Name"}
-struct Request: Equatable {
+struct Request: Hashable {
     var page: Page
     var folder=0
     var kind: Int?=nil
@@ -125,6 +125,9 @@ struct Request: Equatable {
     var minimum:Int64=0
     var placeholders=false
     var summary=false
+    var fileGroup="All"
+    var ageDays=0
+    var reverse=false
 }
 struct ScanMetrics {
     let files,apps,issues:Int
@@ -338,6 +341,22 @@ final class Storage: @unchecked Sendable {
         if r.minimum>0 || (!r.search.isEmpty && r.page != .folder){
             out=out.filter{nodes[$0].bytes>=r.minimum && (r.search.isEmpty || name($0).localizedCaseInsensitiveContains(r.search))}
         }
+        if r.fileGroup != "All" || r.ageDays>0 {
+            out=out.filter { id in
+                let n=nodes[id]
+                if r.ageDays>0 && (n.modified<=0 || now-n.modified<Int64(r.ageDays)*86400){return false}
+                switch r.fileGroup {
+                case "Folders":return n.dir
+                case "Files":return n.file
+                case "Photos":return n.file && photoTypes.contains((name(id) as NSString).pathExtension.lowercased())
+                case "Videos":return n.file && videoTypes.contains((name(id) as NSString).pathExtension.lowercased())
+                case "Audio":return n.file && ["aac","aiff","aif","wav","mp3","m4a","flac","opus","ogg"].contains((name(id) as NSString).pathExtension.lowercased())
+                case "Archives":return n.kind==14
+                default:return true
+                }
+            }
+        }
+        if control.cancelled {return []}
         out.sort{a,b in
             let x=nodes[a],y=nodes[b]
             switch r.sort {
@@ -349,6 +368,7 @@ final class Storage: @unchecked Sendable {
             }
             return a<b
         }
+        if r.reverse {out.reverse()}
         return out
     }
     // Revalidate the live file and every ancestor before handing a single URL to Finder's Trash.
@@ -399,19 +419,62 @@ extension Storage {
             st.st_uid==getuid() && st.st_mtimespec.tv_sec==nodes[i].modified
     }
     func verifyCache(_ i:Int)->Bool {
-        guard cacheTarget(i) != nil,liveDirectory(i),let fresh=Storage(path(i),ScanControl()),
+        cacheTarget(i) != nil && verifyTree(i,cache:true)
+    }
+    func verifyTree(_ i:Int,cache:Bool=false)->Bool {
+        guard liveDirectory(i),let fresh=Storage(path(i),ScanControl()),fresh.device==device,fresh.nodes[0].ino==nodes[i].ino,
+            fresh.nodes[0].flags==1,fresh.nodes[0].issue==0,fresh.nodes[0].uid==getuid(),
             fresh.count==Int(nodes[i].end)-i, fresh.nodes[0].bytes==nodes[i].bytes, !fresh.nodes[0].partial else{return false}
+        let scratch=path(i).hasPrefix(userTemp+"/") || path(i).hasPrefix("/private/tmp/")
         var expected=[UInt64:(Int64,Int64,UInt64,String)]()
         for j in (i+1)..<Int(nodes[i].end) {
             let n=nodes[j]
+            guard n.uid==getuid(),n.flags==1 || n.flags==2,n.issue==0,expected[n.ino]==nil else{return false}
             expected[n.ino]=(n.modified,n.logical,nodes[Int(n.parent)].ino,name(j))
         }
         for j in fresh.nodes.indices.dropFirst() {
             let n=fresh.nodes[j]
+            if !cache {
+                if scratch && (n.modified<=0 || now-n.modified<month) {return false}
+                let url=URL(fileURLWithPath:fresh.path(j))
+                let name=fresh.name(j).lowercased()
+                if n.project != 0 || Self.sensitivePart(name) || FileManager.default.isUbiquitousItem(at:url) {return false}
+                if n.dir && (try? url.resourceValues(forKeys:[.isPackageKey]).isPackage) != false {return false}
+            }
             guard n.uid==getuid(),n.flags==1 || n.flags==2,n.issue==0,
                   let old=expected.removeValue(forKey:n.ino),old.0==n.modified,old.1==n.logical,
                   old.2==fresh.nodes[Int(n.parent)].ino,old.3==fresh.name(j) else{return false}
         }
         return expected.isEmpty && liveDirectory(i)
+    }
+}
+
+extension Storage {
+    static func sensitivePart(_ name:String)->Bool {
+        if name==".ds_store" {return false}
+        if name.hasPrefix(".") || ["library","cloudstorage","mobile documents","node_modules","contents","backups.backupdb","sessions","archived_sessions","backups","keychains","secrets","attachments","generated_images","visualizations","onedrive","dropbox","google drive"].contains(name){return true}
+        return [".app",".bundle",".framework",".photoslibrary",".fcpbundle",".imovielibrary",".xcodeproj",".logicx",".sparsebundle",".plugin",".package"].contains{ name.hasSuffix($0) }
+    }
+    func folderBlock(_ i:Int)->String? {
+        let n=nodes[i],p=path(i)
+        guard i>0 else{return "Scan the parent folder first. The current scan root is protected."}
+        guard n.flags==1,n.issue==0,n.uid==getuid(),!n.partial else{return "Linked, offline, unreadable or shared folders are protected."}
+        let personal=["Downloads","Documents","Desktop","Movies","Music","Pictures"].contains{p.hasPrefix(home+"/"+$0+"/")}
+        let scratch=[userTemp+"/","/private/tmp/"].contains{p.hasPrefix($0)} && n.modified>0 && now-n.modified>=month
+        guard personal || scratch else{return "Choose a subfolder in your local Downloads, Documents, Desktop, Movies, Music or Pictures. System and shared locations stay in Finder."}
+        guard !p.lowercased().split(separator:"/").contains(where:{Self.sensitivePart(String($0))}),n.project==0 else{return "Contains project markers or belongs to a protected location. Inspect the contents in Finder."}
+        var ancestor=Int(n.parent)
+        while ancestor>0 {
+            if nodes[ancestor].project != 0 {return "This folder is inside a detected project. Review it in Finder."}
+            ancestor=Int(nodes[ancestor].parent)
+        }
+        if nodes[0].project != 0 {return "This scan is inside a project. Review folders in Finder."}
+        guard liveDirectory(i) else{return "Folder changed or contains a link. Refresh the scan."}
+        var url=URL(fileURLWithPath:p)
+        while url.path != "/" {
+            if FileManager.default.isUbiquitousItem(at:url) || (try? url.resourceValues(forKeys:[.isPackageKey]).isPackage) != false {return "A synced, packaged or inaccessible parent is protected."}
+            url.deleteLastPathComponent()
+        }
+        return nil
     }
 }

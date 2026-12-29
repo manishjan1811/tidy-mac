@@ -1,4 +1,17 @@
-# Tidy 6.0 • Design 02
+# Tidy 6.1 • Design 02
+
+## Phase 2 · File review and appearance
+
+Choose **Tidy → Settings… → Appearance** (⌘,) to switch between **Light review (6.1)** and **Classic (6.0)**. The gear in All tools opens the same window. This preference changes report layouts immediately and persists across launches. The eight intro, scanning and summary screens keep their module colours. Both layouts use the same scan data and safeguards.
+
+- **Unprotect** — Open All tools (⌘K), find Protection and use Unprotect beside the exact rule. If protection comes from a parent or child, open Manage protection and review the overlapping location. Unprotect removes the Tidy rule only. Other safety checks still apply.
+- **Select** — In File explorer, click checkboxes, ⌘-click individual rows or Shift-click a range on the current page. A selected parent includes its descendants once. Select page is limited to the displayed page in the light layout. Review selection lists paths across the current scan, including other pages and filters. Cancel leaves files in place.
+- **Inspect** — Focus a row, press Space to preview a resident file, ↑ or ↓ to change files, Esc to close, Return for full details. Double-click folders to enter. In Light review, expand a folder in place with its chevron. After 80 immediate children or four inline levels, use Explore to open the full paged list.
+- **Move a folder** — Scan its parent and select the child. Right-click → Move to Trash… or use Review selection → Move to Trash… and confirm. The scan root itself is protected. Moving a folder includes its contents. Review app references and backups first. Moving several items is sequential. Tidy stops on failure and reports how many succeeded. Use Finder → Trash → Put Back where available.
+- **Safety** — Tidy rechecks eligible local subfolders in Downloads, Movies, Music, Pictures, Documents and Desktop. It blocks protected paths, recognised synced or packaged content, known projects, hard links, symbolic links, incomplete trees, unavailable entries, compared copies within folders and changed contents. Only eligible older temp folders and designated developer caches have additional folder support. Detection cannot establish whether every app depends on a path.
+- **Comparison** — Opt in under Exact duplicates. Search groups by filename or path and filter by media, archives or selection. Select suggested extras, oldest or newest eligible extras per group. The reference stays locked. A byte match does not prove a file is disposable.
+- **Tools** — The light layout provides a category list, scope bar and pinned actions. File queries support sort direction, kinds, allocated-size thresholds and modified-age filters. Other tools keep their dedicated controls, including process evidence, growth windows, scan history, coverage and read-only snapshots. Star a tool to move it to the top of the gallery.
+
 
 ## Phase 1 · Scan and results
 
@@ -6,9 +19,9 @@ Mac overview, Cleanup, Protection, Growth, Applications, Files, Storage map and 
 
 Pause waits at worker checkpoints. Resume continues that job. Stop asks whether to discard it and keeps the prior completed index. Retry begins a new attempt. The arc is indeterminate during traversal and measures the current pass during indexing or analysis. Growth uses Mac data history, even while viewing a smaller location. Protection shows access gaps and workspace safeguards. Cloud data is limited to local metadata. Exact duplicates still require a separate file comparison.
 
-### Restore 5.9.1
+### Restore 6.0
 
-Finish active work, then run `./rollback.sh` in this folder. It checks the tagged ZIP checksum and signature, requests a normal quit of the installed Tidy, switches a clean checkout to the baseline tag and reopens the prior app. Uncommitted changes stop the rollback. The Phase 1 branch remains available. Saved scans live outside the checkout. macOS may prompt again for permissions after changing builds. Run `./rollback.sh --check` for verification without switching versions.
+Finish active work, then run `./rollback.sh` in this folder. It checks the tagged ZIP checksum and signature, requests a normal quit of the installed Tidy, switches a clean checkout to the baseline tag and reopens the prior app. Uncommitted changes stop the rollback. The Phase 1 branch remains available. Saved scans live outside the checkout. macOS may prompt again for permissions after changing builds. Run `./rollback.sh --check` for verification without switching versions. To use only the earlier visual layout, switch Appearance instead.
 
 
 ### Reviewing a duplicate
@@ -100,7 +113,7 @@ The editable [Blender project](Art/Tidy%20Studio.blend) contains ten separate sc
 
 - Click the bookmark to save a path. Protection excludes overlapping ancestors and descendants from review and in-app moves. The list stores paths, so inspect again after renames. It does not lock the file in other programs. Saved paths need to be present in a fresh scan for the inspector.
 - Use the information button for identity, ownership, file size, allocated blocks, last modification, coverage, available growth and process context. In the inspector, press Space or click Quick Look for eligible local files. Do not rely on a filename or a shared folder as proof of origin.
-- Tidy performs no automatic file removal. The action in the inspector requires a separate confirmation and live eligibility checks. Folder moves are restricted to the supported developer caches. No operation empties Trash. Activity can reveal a recorded Trash destination while available. Use Finder’s Put Back where supported.
+- Tidy performs no automatic file removal. The action in the inspector requires a separate confirmation and live eligibility checks. Folder moves are limited to eligible local folders and supported caches. No operation empties Trash. Activity can reveal a recorded Trash destination while available. Use Finder’s Put Back where supported.
 
 ## First-run migration and rollback
 

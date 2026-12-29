@@ -40,7 +40,7 @@ struct ProcessView:View {
         }.panel()
     }
     func badge(_ title:String,_ amount:String)->some View {
-        VStack(alignment:.leading,spacing:5){Text(title).font(.caption.bold()).foregroundStyle(mint);Text(amount).font(.system(size:22,weight:.semibold,design:.rounded)).lineLimit(1).minimumScaleFactor(0.75)}.frame(maxWidth:.infinity,alignment:.leading)
+        VStack(alignment:.leading,spacing:5){Text(title).font(.caption.bold()).foregroundStyle(Color(rgb:0x75EACE));Text(amount).font(.system(size:22,weight:.semibold,design:.rounded)).lineLimit(1).minimumScaleFactor(0.75)}.frame(maxWidth:.infinity,alignment:.leading)
     }
     var summary:some View {
         let active=watch.folders.filter{watch.label($0)=="In use"}

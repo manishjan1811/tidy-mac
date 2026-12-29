@@ -20,6 +20,7 @@ extension StateModel {
     }
     func protect(_ value:String){
         if !guarded.contains(value){guarded.append(value)}
+        if let s=storage {checked=checked.filter{!overlaps(canonical(value),canonical(s.path($0)))}}
         let normalized=canonical(value)
         basket.removeAll{overlaps(canonical($0),normalized)}
         saveLists()
@@ -39,14 +40,20 @@ extension StateModel {
     func addLocation(_ protecting:Bool){
         let p=NSOpenPanel()
         p.canChooseFiles=true;p.canChooseDirectories=true;p.showsHiddenFiles=true;p.prompt=protecting ? "Protect":"Save for review"
-        if p.runModal() == .OK,let url=p.url {if protecting{protect(url.path)}else{review(url.path)}}
+        p.allowsMultipleSelection=true
+        if p.runModal() == .OK {
+            for url in p.urls {
+                if protecting {protect(url.path)}
+                else if !basket.contains(url.path){review(url.path)}
+            }
+        }
     }
 }
 struct SavedPlaces:View {
     @ObservedObject var m:StateModel
     let protecting:Bool
     var body:some View {
-        let paths=protecting ? m.guarded:m.basket
+        let paths=m.sortedPaths(protecting ? m.guarded:m.basket)
         let hue=protecting ? mint:amber
         VStack(alignment:.leading,spacing:17){
             HStack(spacing:18){
@@ -61,11 +68,11 @@ struct SavedPlaces:View {
             if paths.isEmpty {
                 VStack(spacing:13){
                     Image(systemName:protecting ? "folder.badge.plus":"tray").foregroundStyle(hue).font(.system(size:35))
-                    Text(protecting ? "Choose files or folders to keep":"No saved items yet").font(.headline)
+                    Text(!m.managerSearch.isEmpty ? "No matching paths":protecting ? "Choose files or folders to keep":"No saved items yet").font(.headline)
                     Text(protecting ? "Start with projects, originals or client work." : "After a scan, use the bookmark beside a file or folder.").foregroundStyle(muted)
                 }.frame(maxWidth:.infinity).padding(.vertical,60)
             }else{
-                heading("\(paths.count) locations")
+                heading(paths.count==1 ? "1 location":"\(paths.count) locations")
                 LazyVStack(spacing:10){
                     ForEach(paths,id:\.self){p in
                         HStack(spacing:14){
@@ -75,7 +82,7 @@ struct SavedPlaces:View {
                             if !protecting {Button("Inspect"){m.inspectSaved(p)}}
                             Button("Finder"){NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath:p)])}
                             if !protecting {Button("Protect"){m.protect(p)}}
-                            Button(protecting ? "Unprotect":"Unsave"){if protecting{m.guarded.removeAll{$0==p};m.saveLists()}else{m.review(p)}}
+                            Button(protecting ? "Unprotect":"Unsave"){if protecting{m.unprotect(p)}else{m.review(p)}}
                         }.panel()
                     }
                 }

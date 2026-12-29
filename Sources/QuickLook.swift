@@ -10,7 +10,7 @@ final class ListKeyboard {
         self.model=model
         guard monitor==nil else{return}
         monitor=NSEvent.addLocalMonitorForEvents(matching:.keyDown){[weak self] e in
-            guard let m=self?.model,m.selected==nil,m.message==nil,!m.askClear,!m.scanning,
+            guard let m=self?.model,m.selected==nil,m.message==nil,!m.askClear,!m.scanning,!m.batchOpen,m.trashRequest==nil,!m.accessPresented,
                   let window=e.window, window.isKeyWindow,window.attachedSheet==nil,
                   e.modifierFlags.intersection([.command,.option,.control,.shift]).isEmpty,
                   !(window.firstResponder is NSTextView),!(window.firstResponder is NSTextField) else{return e}
@@ -72,22 +72,27 @@ extension StateModel {
     func dismissPreview(){viewer.close()}
     func pickRow(_ i:Int){
         guard let s=storage,s.nodes.indices.contains(i) else{return}
-        if s.nodes[i].dir {dismissPreview();focusRow=nil;open(i);return}
+        let modifiers=NSApp.currentEvent?.modifierFlags ?? []
+        if modifiers.contains(.command) || modifiers.contains(.shift) {
+            toggleItem(i,range:modifiers.contains(.shift));return
+        }
+        anchor=i
         let count=NSApp.currentEvent?.type == .leftMouseUp ? NSApp.currentEvent?.clickCount ?? 1:1
         let active=viewer.panel != nil
         listWindow=NSApp.keyWindow
         listWindow?.makeFirstResponder(nil)
         focusRow=i
-        if count>1 {dismissPreview();selected=i}
-        else if active{showPreview(i)}
+        if count>1 {dismissPreview();open(i)}
+        else if active && s.nodes[i].file {showPreview(i)}
+        else if active {dismissPreview()}
     }
     func togglePreview(){
         if viewer.panel != nil {dismissPreview();return}
-        if let row=focusRow {showPreview(row)}
+        if let row=focusRow,let s=storage {if s.nodes[row].dir{toggleDisclosure(row)}else{showPreview(row)}}
     }
     func showPreview(_ i:Int){
         guard let s=storage,s.nodes.indices.contains(i) else{return}
-        guard !moved.contains(i),let u=s.previewable(i) else {
+        guard !wasMoved(i,s),let u=s.previewable(i) else {
             dismissPreview()
             message="This file is offline, inaccessible, or has changed since the scan. Refresh the location or check it in Finder."
             return
@@ -97,23 +102,27 @@ extension StateModel {
     var fileSequence:[Int] {
         guard let s=storage else{return []}
         if req.page == .dashboard{return Array(s.top.prefix(6))}
-        if req.page == .copies{return duplicateCheck?.results.prefix(duplicateLimit).flatMap(\.ids) ?? []}
+        if req.page == .copies{return groupShown(visibleGroups(s))?.ids ?? []}
         if req.page == .map {
             var j=req.folder+1,ids=[Int]()
             while j<Int(s.nodes[req.folder].end){if s.nodes[j].bytes>0 {ids.append(j)};j=Int(s.nodes[j].end)}
             return Array(ids.sorted{s.nodes[$0].bytes>s.nodes[$1].bytes}.prefix(mapLimit))
         }
-        return rows
+        return selectionRows
+    }
+    func toggleDisclosure(_ id:Int){
+        if disclosure.contains(id){disclosure.remove(id)}else{disclosure.insert(id)}
     }
     func stepRow(_ direction:Int,preview:Bool){
         guard let s=storage,let current=focusRow else{return}
-        let list=fileSequence
+        let nested = !disclosure.isEmpty && req.page != .copies && req.page != .dashboard && req.page != .map
+        let list=nested ? visibleSelectionRows:fileSequence
         guard let position=list.firstIndex(of:current) else{return}
         var next=position+direction
         while list.indices.contains(next) {
             let id=list[next]
-            if s.nodes[id].file && !moved.contains(id) && !s.nodes[id].cloud {
-                if req.page != .copies && req.page != .dashboard && req.page != .map {
+            if (!preview || (s.nodes[id].file && !s.nodes[id].cloud)) && !wasMoved(id,s) {
+                if !nested && req.page != .copies && req.page != .dashboard && req.page != .map {
                     let newOffset=(next/pageSize)*pageSize
                     if newOffset != offset {offset=newOffset}
                 }

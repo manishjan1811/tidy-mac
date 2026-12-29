@@ -300,6 +300,142 @@ private final class MotionWindow:NSWindow {
             print("ROUTE",page.rawValue,m.rows.count)
         }
         let chosen=Set(CommandLine.arguments.dropFirst())
+        if chosen.contains("phase2") {
+            func idle(){
+                let deadline=Date().addingTimeInterval(18)
+                while (m.busy || m.running || m.enriching) && Date()<deadline {
+                    RunLoop.current.run(until:Date().addingTimeInterval(0.025))
+                }
+                precondition(!m.running && !m.busy)
+            }
+            let initialStyle=m.classic
+            defer{m.classic=initialStyle}
+            m.classic=false
+            for p in ToolCatalog.items {
+                m.go(p);idle()
+                precondition(m.managerVisible && m.compactRail && m.req.page==p)
+                if !chosen.contains("quick"){try capture("tool-"+String(describing:p))}
+            }
+            print("PASS • 30 manager routes including read-only and no-result views")
+            let temp=fm.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("TidyReview-"+UUID().uuidString)
+            try fm.createDirectory(at:temp,withIntermediateDirectories:true)
+            defer{try? fm.removeItem(at:temp)}
+            let stamp=Date(timeIntervalSinceNow:-Double(month*3))
+            func demo(_ name:String,_ bytes:Int)throws{
+                let file=temp.appendingPathComponent(name)
+                try fm.createDirectory(at:file.deletingLastPathComponent(),withIntermediateDirectories:true)
+                try Data(repeating:33,count:bytes).write(to:file)
+            }
+            try demo("Exports/Trip/Film.mov",8020)
+            try demo("Photos/Album.png",16000)
+            try demo("Reports/Budget.txt",900)
+            try demo("Protected/.git/config",100)
+            try demo("Linked/Audio.wav",2048)
+            try fm.createSymbolicLink(atPath:temp.appendingPathComponent("Linked/Alias").path,withDestinationPath:temp.appendingPathComponent("Photos").path)
+            try demo("Private/Other.txt",1100)
+            try demo("Private/Link.txt",3300)
+            try fm.linkItem(at:temp.appendingPathComponent("Private/Link.txt"),to:temp.appendingPathComponent("Private/Name.txt"))
+            for f in fm.enumerator(at:temp,includingPropertiesForKeys:nil)!.compactMap({$0 as? URL}) where f.lastPathComponent != "Alias" {
+                try fm.setAttributes([.modificationDate:stamp],ofItemAtPath:f.path)
+            }
+            let scan=Storage(temp.path,ScanControl())!
+            m.storage=scan;m.analysis=Insights(scan);m.refreshSummary=nil;m.guarded=[];m.moved=[]
+            m.go(.folder);idle()
+            func item(_ name:String)->Int {scan.nodes.indices.first{scan.name($0)==name}!}
+            let parent=item("Exports"),nested=item("Trip"),file=item("Film.mov"),photo=item("Photos")
+            precondition(m.blocked(scan,parent)==nil && scan.verifyTree(parent))
+            precondition(m.blocked(scan,0) != nil && m.blocked(scan,item("Protected")) != nil)
+            precondition(!scan.verifyTree(item("Linked")) && !scan.verifyTree(item("Private")))
+            m.protect(scan.path(nested))
+            precondition(m.blocked(scan,parent) != nil && m.blocked(scan,file) != nil)
+            m.unprotect(scan.path(nested))
+            precondition(!m.protectedPath(scan.path(file)))
+            m.checkItems([parent,nested,file,photo])
+            precondition(m.checked==[parent,photo])
+            precondition(m.checkedBytes==scan.nodes[parent].bytes+scan.nodes[photo].bytes)
+            m.presentSelection();idle()
+            precondition(m.batchOpen && m.batchIssues.isEmpty)
+            m.batchOpen=false
+            m.checked=[]
+            m.navigate(Request(page:.folder,sort:.name),remember:false);idle()
+            m.toggleItem(m.rows[0]);m.toggleItem(m.rows[2],range:true)
+            precondition(m.checked==Set(m.rows.prefix(3)))
+            m.checked=[parent,photo]
+            m.toggleDisclosure(parent)
+            m.focusRow=parent
+            try capture("selected-folders")
+            m.open(parent);idle();m.back();idle()
+            precondition(m.focusRow==parent && m.req.sort == .name && m.disclosure.contains(parent) && m.checked.count==2)
+            m.classic=true
+            precondition(!m.compactRail && UserDefaults.standard.bool(forKey:"classicReview61"))
+            try capture("classic-folders")
+            m.classic=false
+            precondition(m.compactRail && m.checked.count==2 && m.focusRow==parent)
+            m.searchFiles("Film")
+            RunLoop.current.run(until:Date().addingTimeInterval(0.36));idle()
+            precondition(m.rows==[file])
+            m.focusRow=file;m.go(.review);m.back();idle()
+            precondition(m.req.search=="Film" && m.rows==[file] && m.focusRow==file)
+            m.showPreview(file)
+            precondition(m.viewer.panel?.title.contains("Film.mov")==true)
+            m.dismissPreview()
+            precondition(m.viewer.panel==nil)
+            m.navigate(Request(page:.folder,fileGroup:"Folders"),remember:false);idle()
+            precondition(!m.rows.isEmpty && m.rows.allSatisfy{scan.nodes[$0].dir})
+            let photos=scan.query(Request(page:.folder,folder:photo,fileGroup:"Photos"),ScanControl())
+            precondition(photos.count==1 && scan.name(photos[0])=="Album.png")
+            try demo("Exports/Trip/Film.mov",400)
+            precondition(!scan.verifyTree(parent))
+            m.presentSelection();idle()
+            precondition(m.batchIssues[parent] != nil && m.moved.isEmpty)
+            m.batchOpen=false
+            if chosen.contains("roundtrip") {
+                // The only move targets are two folders created in this private fixture.
+                precondition(m.storage===scan && scan.root==temp.path && temp.lastPathComponent.hasPrefix("TidyReview-"))
+                let two=[item("Photos"),item("Reports")]
+                let urls=two.map{URL(fileURLWithPath:scan.path($0))}
+                precondition(urls.allSatisfy{$0.deletingLastPathComponent().path==temp.path})
+                m.checked=Set(two)
+                m.presentSelection();idle()
+                precondition(m.batchIssues.isEmpty)
+                m.moveConfirmed(two,in:scan)
+                idle()
+                for url in urls {
+                    let receipt=m.receipts.first{$0.original==url.path}!
+                    let source=URL(fileURLWithPath:receipt.destination!)
+                    precondition(!fm.fileExists(atPath:url.path))
+                    try fm.moveItem(at:source,to:url)
+                }
+                precondition(m.moved==Set(two) && m.checked.isEmpty)
+                precondition(fm.fileExists(atPath:temp.appendingPathComponent("Photos/Album.png").path))
+                m.message=nil
+                print("PASS • Finder Trash, two generated folders, nested data, receipts and restore")
+            }
+            if chosen.contains("mediaQA") {
+                let media=URL(fileURLWithPath:fm.currentDirectoryPath).appendingPathComponent("Media")
+                for name in ["Photo.png","Sample.mov","Silence.wav"] {
+                    try fm.copyItem(at:media.appendingPathComponent(name),to:temp.appendingPathComponent(name))
+                }
+                let previewIndex=Storage(temp.path,ScanControl())!
+                m.storage=previewIndex;m.analysis=Insights(previewIndex);m.moved=[]
+                m.navigate(Request(page:.folder,sort:.name),remember:false)
+                idle()
+                m.focusRow=previewIndex.nodes.indices.first{previewIndex.name($0)=="Photo.png"}!
+                try capture("photo-inspector")
+                m.togglePreview()
+                for name in ["Photo.png","Sample.mov","Silence.wav"] {
+                    if name != "Photo.png" {m.stepRow(1,preview:true)}
+                    RunLoop.current.run(until:Date().addingTimeInterval(0.55))
+                    precondition(m.viewer.panel?.title.hasPrefix(name)==true)
+                    precondition(previewIndex.name(m.focusRow!)==name)
+                }
+                m.togglePreview()
+                precondition(m.viewer.panel==nil)
+                print("PASS • Quick Look on PNG, MOV and WAV, next file and close")
+            }
+            print("PASS • persistent classic/light switch, protected descendants, explicit unprotect, symlink and hard-link rejection, selection overlap, Shift range, staged totals, changed nested file, back/search/sort, native Quick Look window")
+            return
+        }
         if chosen.contains("phase") {
             func idle(){
                 let deadline=Date().addingTimeInterval(20)
