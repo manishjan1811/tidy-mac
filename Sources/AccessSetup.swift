@@ -182,7 +182,7 @@ struct AccessBanner:View {
             HStack(spacing:8){
                 Image(systemName:status.needsReview ? "lock.fill":"checkmark.circle.fill")
                     .foregroundStyle(status.needsReview ? amber:mint)
-                Text(status.needsReview ? (status.disk == .unknown ? "Disk access unconfirmed":"Some locations are restricted"):"Tidy reopened • Protected folders readable")
+                Text(status.needsReview ? (status.disk == .unknown ? "Disk access unconfirmed":"Protected folders need review"):"Tidy reopened • Protected folders readable")
                     .font(.system(size:13,weight:.medium))
                 if status.needsReview {
                     Button("Review access"){model.permissions()}.buttonStyle(.link)

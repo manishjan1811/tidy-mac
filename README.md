@@ -1,4 +1,4 @@
-# Tidy 7.0 • Design 02
+# Tidy 7.0.1 • Design 02
 
 ## Phase 3 · Artwork, motion and manual cleanup
 

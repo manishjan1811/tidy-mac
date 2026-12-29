@@ -63,7 +63,7 @@ extension STNode {
         if cloud {return "Cloud placeholder"}
         if linked {return "Link • not followed"}
         if hard {return "Hard link • allocated once"}
-        if partial {return "Partial scan"}
+        if partial {return "Partial · see coverage"}
         if !file && !dir {return "Special file"}
         return nil
     }
@@ -488,7 +488,8 @@ extension Storage {
     }
     func folderBlock(_ i:Int)->String? {
         let n=nodes[i],p=path(i)
-        guard n.flags==1,n.issue==0,n.uid==getuid(),!n.partial else{return "Linked, offline, unreadable or shared folders are protected."}
+        if n.partial {return "This folder has incomplete coverage. Review the skipped entries before moving anything."}
+        guard n.flags==1,n.issue==0,n.uid==getuid() else{return "Linked, offline, unreadable or shared folders are protected."}
         guard let (_,root)=Self.folderArea(p) else{return "This root or system location stays in place. Open it to review individual subfolders."}
         let relative=p.dropFirst(root.count+1)
         if root==home {
@@ -517,5 +518,24 @@ extension Storage {
             url.deleteLastPathComponent()
         }
         return nil
+    }
+}
+
+// Read only the flat node flags already in memory. No file or cloud access.
+extension Storage {
+    func coverageNote(_ i:Int)->String {
+        var errors=0,online=0,mounted=0
+        for k in i..<Int(nodes[i].end) {
+            if k%32768==0 && Task.isCancelled {return ""}
+            let node=nodes[k]
+            if node.issue != 0 {errors+=1}
+            if node.cloud {online+=1}
+            if node.mount {mounted+=1}
+        }
+        var reasons=[String]()
+        if online>0 {reasons.append("\(online.formatted()) online-only")}
+        if errors>0 {reasons.append("\(errors.formatted()) read "+(errors==1 ? "error":"errors"))}
+        if mounted>0 {reasons.append("\(mounted.formatted()) separate "+(mounted==1 ? "volume":"volumes"))}
+        return reasons.isEmpty ? "Some nested items could not be counted.":reasons.joined(separator:" · ")
     }
 }

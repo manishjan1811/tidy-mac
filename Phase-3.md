@@ -26,3 +26,9 @@ Metal submissions are not presented frame rates. Switch overhead measures time b
 - The isolated test exercised a newly created folder, an open child file, protected paths, root policy, symlink and hard-link rejection, nested changes and confirmation safeguards. Two generated folders were moved to Finder Trash and restored using their receipts. The check did not move personal files.
 - Live process checks are scoped to the current user. They cannot detect every dependency or protect against all changes between check and move. Roots, package contents, protected folders and known sync paths remain restricted. External hardware and remote provider permissions were not tested.
 - Quick Look was exercised on generated PNG, MOV and WAV fixtures. Duplicate byte comparisons, retained references, saved index, incremental journal replay, failure recovery and reopen fixture passed. No physical listening or playback-quality claim is implied.
+
+## 7.0.1 follow-up
+
+A live restart successfully launched Tidy but left the helper displaying its recovery alert. The helper now checks the replacement bundle path and PID, waits before warning and exits when the replacement is detected. Even a delayed error alert is bounded. The native relaunch fixture passed. Power measurements above apply to 7.0. The motion code is unchanged.
+
+The partial indicator propagates from skipped children. The inspector now counts cloud placeholders, separate volumes and read failures in a selected folder on demand using the in-memory index. No cloud content is downloaded to calculate this breakdown. The new fixture checks these categories separately. A successful protected-directory probe only describes the tested paths.

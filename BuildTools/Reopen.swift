@@ -13,20 +13,45 @@ while kill(parent,0)==0 {
     usleep(80000)
 }
 guard errno==ESRCH else{exit(5)}
+// Launch Services may reply before the replacement registers, or report
+// an error even when macOS has already opened the app after an access change.
+func replacementExists()->Bool {
+    guard let identifier=Bundle(url:app)?.bundleIdentifier else{return false}
+    return NSRunningApplication.runningApplications(withBundleIdentifier:identifier).contains{
+        !$0.isTerminated && $0.processIdentifier != parent &&
+        $0.bundleURL?.resolvingSymlinksInPath().path==app.resolvingSymlinksInPath().path
+    }
+}
+if replacementExists(){exit(0)}
 let config=NSWorkspace.OpenConfiguration()
 config.activates=true
 config.arguments=["--access-reopened"]
+let start=ProcessInfo.processInfo.systemUptime
+var problem:String?
 NSWorkspace.shared.openApplication(at:app,configuration:config){ running,error in
     if error==nil,running != nil {exit(0)}
-    // A launch services failure should be visible, with a direct recovery path.
     DispatchQueue.main.async {
-        let dialog=NSAlert()
-        dialog.messageText="Open Tidy again"
-        dialog.informativeText=error?.localizedDescription ?? "Open Tidy from your Applications folder."
-        dialog.addButton(withTitle:"Show in Finder")
-        dialog.runModal()
-        NSWorkspace.shared.activateFileViewerSelecting([app])
-        exit(1)
+        problem=error?.localizedDescription ?? "Open Tidy from your Applications folder."
     }
 }
-RunLoop.main.run(until:Date().addingTimeInterval(30))
+// Be patient with macOS permission prompts. A recovery alert must never
+// live on after the actual app launches, even if the user opened it manually.
+var dialog:NSAlert?
+let timer=Timer(timeInterval:0.4,repeats:true){ timer in
+    if replacementExists() {timer.invalidate();exit(0)}
+    let elapsed=ProcessInfo.processInfo.systemUptime-start
+    if elapsed>=45 {timer.invalidate();exit(1)}
+    guard elapsed>=5,dialog==nil,let problem else{return}
+    let alert=NSAlert()
+    dialog=alert
+    alert.messageText="Open Tidy again"
+    alert.informativeText=problem
+    alert.addButton(withTitle:"Show in Finder")
+    alert.addButton(withTitle:"Close")
+    if alert.runModal() == .alertFirstButtonReturn {
+        NSWorkspace.shared.activateFileViewerSelecting([app])
+    }
+    exit(1)
+}
+RunLoop.main.add(timer,forMode:.common)
+RunLoop.main.run(until:Date().addingTimeInterval(50))

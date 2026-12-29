@@ -373,6 +373,18 @@ private final class MotionWindow:NSWindow {
             precondition(FolderUse.decode(Data(),[scan.path(parent)])==nil)
             print("PASS • system and cache roots blocked, manual scan root review, custom locations, live open-file detection")
             precondition(!scan.verifyTree(item("Linked")) && !scan.verifyTree(item("Private")))
+            // Simulate flags on generated entries, then restore the fixture before testing moves.
+            let flags=UnsafeMutablePointer(mutating:scan.nodes.baseAddress!)
+            let hold=[parent,nested,file].map{flags[$0]}
+            flags[parent].flags |= UInt8(ST_PART)
+            flags[nested].flags |= UInt8(ST_PART | ST_CLOUD)
+            flags[file].issue=UInt16(EACCES)
+            precondition(scan.coverageNote(parent)=="1 online-only · 1 read error")
+            precondition(m.blocked(scan,parent) != nil)
+            m.focusRow=parent
+            try capture("partial-explained")
+            for (k,index) in [parent,nested,file].enumerated(){flags[index]=hold[k]}
+            print("PASS • inherited partial counts separate online-only entries from read failures")
             m.protect(scan.path(nested))
             precondition(m.blocked(scan,parent) != nil && m.blocked(scan,file) != nil)
             m.unprotect(scan.path(nested))

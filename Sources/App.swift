@@ -259,7 +259,7 @@ struct BrowserPane:View {
         case .temp:return "These locations can contain active work. Inspect folders before moving anything. Quit the owning app first."
         case .dev:return "Dependencies, build output and developer tools. Verify source files and lockfiles before rebuilding. Use the project’s clean command when available."
         case .bin:return "Trash folders in this scan, including .Trash and .Trashes. Review and restore with Finder. This app never empties Trash."
-        case .gaps:return "Unreadable paths are partial or unknown. Other volumes must be scanned separately. Cloud placeholders are flagged without requesting file contents. Symbolic links are listed in Explorer and never followed."
+        case .gaps:return "A partial folder contains skipped items. Full Disk Access can still leave system restrictions. Cloud shows online-only entries without downloading them. Scan separate volumes individually. Links are listed in Explorer and never followed."
         default:return ""
         }
     }
@@ -454,7 +454,8 @@ struct Inspector:View {
                 Button("Show process evidence"){m.selected=nil;m.watch.filter="All";m.watch.expanded=f.id;m.go(.processes)}
             }
             if n.modified>0 {line("Last modified",Date(timeIntervalSince1970:Double(n.modified)).formatted())}
-            if let w=n.warning {line("Coverage",w)}
+            if n.partial && n.dir {CoverageDetails(m:m,s:s,i:i)}
+            else if let w=n.warning {line("Coverage",w)}
             if m.protectedPath(s.path(i)) {ProtectionInfo(m:m,path:s.path(i))}
             Text(s.advice(i)).font(.callout).fixedSize(horizontal:false,vertical:true).frame(maxWidth:.infinity,alignment:.leading).panel(12)
             if let cache=s.cacheTarget(i) {
