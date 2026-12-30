@@ -1,4 +1,100 @@
-# Tidy 7.2.1 • Design 02
+# Tidy 7.2.1 for Mac
+
+Find large files, see which projects keep growing and preview items before deciding what to move to Trash. Scans run locally. No subscription is required.
+
+**[Download Tidy.dmg](https://github.com/manishjan1811/tidy-mac/releases/download/tidy-7.2.1/Tidy.dmg)** · [Release page](https://github.com/manishjan1811/tidy-mac/releases/tag/tidy-7.2.1) · [Installation help](#installation-help) · [File review](#reviewing-a-duplicate)
+
+## Install Tidy on your Mac
+
+You can do this in Finder. No Terminal, Xcode or Blender is needed.
+
+**Check your Mac first.** Click the Apple menu  → **About This Mac**. This build requires an **Apple silicon** chip (Apple M series) and **macOS 14 Sonoma or later**. Intel Macs are unsupported.
+
+**Already have Tidy?** In Finder, select your installed app and press **⌘I** (Get Info). If the version is **7.2.1**, you can [skip to setup](#4-choose-what-tidy-can-read). For older versions, [update your existing copy](#updating-an-older-copy).
+
+### 1. Download the installer
+
+1. Sign in to GitHub with an account that has access to this private repository.
+2. Click **[Download Tidy.dmg](https://github.com/manishjan1811/tidy-mac/releases/download/tidy-7.2.1/Tidy.dmg)**. On the release page, the same file is under **Assets**. The source code ZIP and the checksum file are for developers and verification.
+3. Open **Finder → Downloads** and double-click **Tidy.dmg**. Wait for the **Tidy 7.2.1** window. If only a disk appears, click **Tidy 7.2.1** under **Locations** in Finder.
+
+### 2. Drag Tidy into Applications
+
+Press and hold the **Tidy icon on the left**, move it onto the **blue Applications folder on the right**, then release. Wait for the copy to finish. If macOS requests administrator approval, use the macOS prompt.
+
+<img src="Docs/Install/installer.png" alt="Tidy disk image in Finder. An arrow leads from the purple Tidy icon on the left to the blue Applications folder on the right." width="680">
+
+### 3. Eject the disk and open your installed app
+
+1. In the Finder sidebar, click the eject symbol **⏏** beside **Tidy 7.2.1**. Your installed app stays on your Mac.
+2. In Finder press **⇧⌘A** (Shift + Command + A) to open Applications. Double-click **Tidy** there. On later visits you can press **⌘Space**, type **Tidy** and press Return.
+3. If you see a security warning, pause and read [macOS verification warnings](#macos-verification-warnings). This private build is signed locally and has no Apple notarization.
+
+### 4. Choose what Tidy can read
+
+On **Set up Tidy**, choose **Continue for now** to start with current access. To return later, open Tidy and choose **Storage → Permissions & Full Disk Access…** from the menu bar at the top of the screen.
+
+<img src="Docs/Install/setup.png" alt="Tidy setup showing Open Settings for Full Disk Access, Check for Files and Folders, Enable for low-space alerts and Continue for now." width="560">
+
+- **Full Disk Access** is optional and broad. It can allow access to private data including Mail and Messages. Only enable it if you trust this copy and want to include protected folders. [Apple explains what access allows](https://support.apple.com/en-us/149699).
+- **Files & Folders** → **Check** tests Desktop, Documents and Downloads. Approve only the locations you want to scan.
+- **Low-space alerts** → **Enable** turns on optional warnings. Allow notifications in macOS if prompted.
+
+**To enable Full Disk Access**, click **Open Settings**. In **System Settings → Privacy & Security → Full Disk Access**, turn on **Tidy**. If missing, use **+** and select the app you copied to Applications. **Show in Finder** in Tidy identifies the correct copy. Authenticate in macOS and choose **Quit & Reopen**. If necessary, quit Tidy with **⌘Q** and open the installed copy again. Recheck access in Tidy. **Checked locations readable** means the tested folders were accessible. The actual permission switch is in System Settings.
+
+### 5. Run your first scan
+
+1. Choose **Mac overview**. Leave **Mac • Data** selected for your startup data volume, or use **Scan location** to choose a smaller folder first.
+2. Click the round **Scan** button at the bottom. Scanning does not delete files.
+3. When the scan finishes, explore **Storage map**, **Files** or **Growth**. If you already see **Results**, click it to reopen saved results. Press **⌘R** to refresh or **⇧⌘R** for a full scan after granting new access.
+4. Click a file and press **Space** to preview supported photos, videos, audio and documents. Press **Space** again to close the preview. Check the full path and any **Keep** or **Protected** labels before moving anything. Tidy asks for confirmation and never empties Trash.
+
+<img src="Docs/Install/first-scan.png" alt="Mac overview with the Scan location menu at lower left and the round Scan button at the bottom." width="880">
+
+*The installer screenshot shows the actual disk image. Setup and Mac overview use sample data in Tidy’s native interface. Your disk space and permission status will vary.*
+
+## Installation help
+
+### macOS verification warnings
+
+This 7.2.1 build uses an ad hoc signature. Apple has not verified the publisher or notarized the app. A downloaded copy can be blocked on first open.
+
+- If macOS only says it cannot verify the developer, first confirm you downloaded the file from this private release and trust its source. If you decide to proceed, follow [Apple’s instructions for opening a trusted app](https://support.apple.com/en-us/102445) under **System Settings → Privacy & Security → Open Anyway**, if offered.
+- If macOS reports damage or malware, the checksum differs, or you are unsure of the source, stop. Do not disable Mac security features. For a managed Mac, ask your administrator.
+
+### Updating an older copy
+
+Finish active work and quit Tidy with **⌘Q**. In Finder, locate the folder containing your old app. For earlier personal installs press **⇧⌘G**, enter `~/Applications` and press Return. Drag Tidy from the disk image into **that same folder**. Choose **Replace** only after checking the destination. Keep one installed copy so that permissions apply to the app you open. Eject the disk, reopen that copy and check access again. Saved scans are stored separately from the app.
+
+### Common questions
+
+| What you see | What to do |
+|---|---|
+| GitHub shows 404 or asks you to sign in | Use the GitHub account with access to this private repo. Open the [release page](https://github.com/manishjan1811/tidy-mac/releases/tag/tidy-7.2.1) and expand **Assets**. |
+| A folder full of code | Download **Tidy.dmg** from Assets. You can leave the code folder alone. |
+| The installer appears every time | Eject the disk and open the copy in Applications. After a successful launch you can remove the downloaded DMG. |
+| A scan still shows restricted locations | Check **Protection → Scan coverage**. A saved scan can show old gaps. Run a fresh full scan after changing access. Some system locations remain restricted. |
+| Move to Trash is unavailable | Review the item's details and protection status. Full Disk Access does not remove Tidy's safety checks. |
+
+<details>
+<summary>Optional download integrity check</summary>
+
+Download both **Tidy.dmg** and **Tidy.dmg.sha256** from the same release into Downloads. In Terminal, run the following command with the original filenames.
+
+```sh
+cd ~/Downloads && shasum -a 256 -c Tidy.dmg.sha256
+```
+
+Expect `Tidy.dmg: OK`. A match checks file integrity. It does not verify the publisher.
+
+</details>
+
+---
+
+## Detailed user and developer reference
+
+[Permissions](#permissions) · [Navigation](#start-here) · [Incremental refresh](#incremental-refresh) · [Preview](#space-preview) · [Review safeguards](#review-safeguards) · [Build and test](#build-and-test)
+
 
 ## Scan coverage · Classification and review
 
@@ -79,11 +175,13 @@ Pause waits at worker checkpoints. Resume continues that job. Stop asks whether 
 
 ### Private release archive
 
-Use ./assemble-release.sh after checking out this branch to reconstruct the signed Tidy.zip from the Release directory. The script verifies SHA-256 before writing the final archive. The larger file is stored in parts to stay within Git hosting limits. The editable Blender source and Art/Motion.zip are sufficient for a fresh local build using ./build.sh. See [Phase 4 checks](Phase-4.md) for the measurement method.
+For maintainers, run `./make-dmg.sh` from a clean checkout on a Mac with Command Line Tools and an interactive Finder session. Allow Finder automation for the layout if prompted. Eject any existing Tidy installer first. The script packages the verified release ZIP, checks the bundle version and signature, mounts the compressed DMG, tests a copy, compares its contents and writes `Tidy.dmg` and `Tidy.dmg.sha256`. Upload both files as release assets. Rebuilding the disk image can change its checksum. This script does not notarize the app.
+
+Use `./assemble-release.sh` after checking out this branch to reconstruct the signed Tidy.zip from the Release directory. The script verifies SHA-256 before writing the final archive. The larger file is stored in parts to stay within Git hosting limits. The editable Blender source and Art/Motion.zip are sufficient for a fresh local build using ./build.sh. See [Phase 4 checks](Phase-4.md) for the measurement method.
 
 ### Restore 7.2
 
-Finish active work, then run `./rollback.sh` in this folder. It checks the tagged ZIP checksum and signature, requests a normal quit of the installed Tidy, switches a clean checkout to the baseline tag and reopens the prior app. Uncommitted changes stop the rollback. The Phase 1 branch remains available. Saved scans live outside the checkout. macOS may prompt again for permissions after changing builds. Run `./rollback.sh --check` for verification without switching versions. To use only the earlier visual layout, switch Appearance instead.
+For a Git checkout with the `tidy-7.2` tag and a personal install at `~/Applications/Tidy.app` only. The script does not replace an app in `/Applications`. Finish active work, then run `./rollback.sh` in this folder. It checks the tagged ZIP checksum and signature, requests a normal quit of the installed Tidy, switches a clean checkout to the baseline tag and reopens the prior app. Uncommitted changes stop the rollback. The Phase 1 branch remains available. Saved scans live outside the checkout. macOS may prompt again for permissions after changing builds. Run `./rollback.sh --check` for verification without switching versions. To use only the earlier visual layout, switch Appearance instead.
 
 
 ### Reviewing a duplicate
@@ -97,7 +195,7 @@ Open **Files → Exact duplicates** or **All tools → Duplicates**. Choose **An
 
 Press **Space** on a focused file to preview it. Choose **Review…** or **ⓘ** to inspect the path, the retained copy and the reason. **Move to Trash…** asks for confirmation, then compares both files again. Finder can restore trashed items while available. Tidy never empties Trash. Run `./scene-check.sh copySafety compact` to exercise these states using generated files.
 
-Open Tidy in your personal Applications folder. This is a native macOS SwiftUI and AppKit build for Apple silicon. It runs locally, uses the existing C metadata scanner and has no subscription. The separate HTML study in Design 02 remains a visual reference with example data.
+Open the installed copy of Tidy in Applications. This is a native macOS SwiftUI and AppKit build for Apple silicon. It runs locally, uses the existing C metadata scanner and has no subscription. The separate HTML study in Design 02 remains a visual reference with example data.
 
 ## Permissions
 
@@ -246,7 +344,7 @@ Use `./profile.sh` for the isolated optimized AppKit workload. The optional argu
 
 ## Design and workflow
 
-Use [the Tidy design skill](skills/tidy-design/SKILL.md) for the next three UI phases. The latest design review is a specification for future work. The 5.9 code changes focus on access and relaunched sessions.
+See [the Tidy design skill](skills/tidy-design/SKILL.md) for current design decisions, motion requirements and access checks.
 
 ## Build and test
 
