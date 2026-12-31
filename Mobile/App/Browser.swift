@@ -146,6 +146,7 @@ struct Browser: View {
         }.padding()
     }
     func results(_ report: Report) -> some View {
+        VStack(spacing:0) {
         GeometryReader { geo in
             let split = geo.size.width >= 790 && geo.size.width > geo.size.height && !type.isAccessibilitySize
             HStack(alignment:.top,spacing:18) {
@@ -168,7 +169,8 @@ struct Browser: View {
             }
             .padding(.horizontal,18).frame(maxWidth:1180).frame(maxWidth:.infinity)
         }
-        .safeAreaInset(edge:.bottom) { if !model.selected.isEmpty { tray(report) } }
+        if !model.selected.isEmpty { tray(report).fixedSize(horizontal:false,vertical:true) }
+        }
         .disabled(model.deleting)
     }
     @ViewBuilder private var resultRows: some View {
@@ -293,14 +295,19 @@ struct Browser: View {
                 } label: {
                     Image(systemName:model.selected.contains(item.id) ? "checkmark.circle.fill" : "circle")
                         .font(.title2).frame(width:44,height:44)
-                }.accessibilityLabel("Select \(item.name)").disabled(model.isLocked(item) || item.favorite || item.online)
+                }.accessibilityLabel(model.selected.contains(item.id) ? "Deselect \(item.name)" : "Select \(item.name)").disabled(model.isLocked(item) || item.favorite || item.online)
             }
             Button {
                 if item.url != nil && !DiskIndex.sameVersion(item) { model.message = "Download the original in Files or refresh this folder before previewing it." }
                 else { preview = item }
             } label: {
                 HStack(spacing:12) {
-                    Thumb(row:item)
+                    Thumb(row:item).overlay(alignment:.bottomTrailing) {
+                        if !selectionMode && filter != .selected && model.selected.contains(item.id) {
+                            Image(systemName:"checkmark.circle.fill").symbolRenderingMode(.palette)
+                                .foregroundStyle(.black,page.tint).background(.black,in:Circle()).accessibilityLabel("Selected")
+                        }
+                    }
                     VStack(alignment:.leading,spacing:4) {
                         Text(item.name).font(.subheadline.weight(.semibold)).lineLimit(1).truncationMode(.middle)
                         Text(item.detail).font(.caption).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
@@ -321,9 +328,9 @@ struct Browser: View {
     }
     func tray(_ report: Report) -> some View {
         HStack {
-            Button("Clear") { model.selected.removeAll() }
+            Button("Clear") { model.selected.removeAll() }.frame(minHeight:44)
             Spacer()
-            Button("\(model.selected.count) selected") { filter = .selected }
+            Button("\(model.selected.count) selected") { filter = .selected }.frame(minHeight:44)
             Spacer()
             if model.photos {
                 Button("Remove",role:.destructive) {
@@ -331,7 +338,7 @@ struct Browser: View {
                     if groups.contains(where:{ group in group.allSatisfy { model.selected.contains($0.id) } }) {
                         model.message = "Keep at least one photo in each matching group."
                     } else { selectedItems = items; confirm = true }
-                }.foregroundStyle(.red)
+                }.foregroundStyle(.red).frame(minHeight:44)
             } else {
                 Button("Share") {
                     let items = report.rows.filter { model.selected.contains($0.id) }
@@ -339,7 +346,7 @@ struct Browser: View {
                     else { model.message = "Some entries changed. Please refresh." }
                 }
             }
-        }.font(.subheadline.bold()).frame(minHeight:44).padding(.horizontal,20).padding(.vertical,7).background(.ultraThinMaterial)
+        }.buttonStyle(.plain).font(.subheadline.bold()).frame(minHeight:44).padding(.horizontal,20).padding(.vertical,7).background(.ultraThinMaterial)
     }
     var details: some View {
         NavigationStack {

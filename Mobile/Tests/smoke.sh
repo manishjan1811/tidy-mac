@@ -24,7 +24,7 @@ for family in iPad iPhone; do
   done
   if [[ "$family" == iPad ]]; then
     cp "$container/Documents"/iPad-* ./
-    test "$(find . -maxdepth 1 -name 'iPad-*.png' | wc -l)" -eq 17
+    test "$(find . -maxdepth 1 -name 'iPad-*.png' | wc -l)" -eq 19
     cat iPad-audit.txt
   else
     sleep 2
@@ -32,4 +32,5 @@ for family in iPad iPhone; do
   fi
   test -s "$container/Documents/$marker"
   xcrun simctl shutdown "$id"
+  for img in "$family"*.png; do sips -Z 1420 "$img" >/dev/null; done
 done

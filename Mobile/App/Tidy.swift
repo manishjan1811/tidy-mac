@@ -111,14 +111,14 @@ struct Shell: View {
             if UIDevice.current.userInterfaceIdiom == .pad {
                 GeometryReader { geo in
                     let rail = RailStyle(width: geo.size.width, height: geo.size.height, large: type.isAccessibilitySize)
-                    HStack(spacing:0) {
-                        if rail != .bottom {
-                            TabletRail(style:rail, page:$page)
+                    VStack(spacing:0) {
+                        HStack(spacing:0) {
+                            if rail != .bottom {
+                                TabletRail(style:rail, page:$page)
+                            }
+                            content(page).id(page).frame(maxWidth:.infinity,maxHeight:.infinity)
                         }
-                        content(page).id(page).frame(maxWidth:.infinity,maxHeight:.infinity)
-                    }
-                    .safeAreaInset(edge:.bottom,spacing:0) {
-                        if rail == .bottom { TabletRail(style:rail,page:$page) }
+                        if rail == .bottom { TabletRail(style:rail,page:$page).fixedSize(horizontal:false,vertical:true) }
                     }
                     .background(Sky(page:page))
                 }
@@ -153,7 +153,7 @@ struct Shell: View {
                 case .home: Overview(page:$page,files:files,media:media)
                 case .files: Browser(model:files, page:p)
                 case .media: Browser(model:media, page:p)
-                case .history: Growth(files:files,media:media)
+                case .history: Growth(files:files,media:media,page:$page)
                 }
             }
             .toolbarBackground(.hidden,for:.navigationBar)
@@ -324,6 +324,7 @@ struct Overview: View {
 struct Growth: View {
     @ObservedObject var files: Library
     @ObservedObject var media: Library
+    @Binding var page: Page
     @State private var clear = false
     var body: some View {
         let history = (files.history + media.history).sorted { $0.date > $1.date }
@@ -334,9 +335,25 @@ struct Growth: View {
                     Spacer()
                     if !history.isEmpty { Button("Clear history") { clear = true } }
                 }
-                if history.isEmpty { Hero(page:.history).frame(height:245) }
-                Text("Scan the same folder twice to see its change. Photos appear after measuring local originals. Partial scans show totals only.").foregroundStyle(.secondary)
-                LazyVGrid(columns:[GridItem(.adaptive(minimum:335),spacing:16)],spacing:16) {
+                if history.isEmpty {
+                    VStack(spacing:18) {
+                        Hero(page:.history).frame(height:240)
+                        Text("Track what grows").font(.title.weight(.medium))
+                        Text("Scan the same folder twice to see what changed, or measure local photos to start your history.")
+                            .foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        Button { page = .files } label: {
+                            Label("Scan a folder",systemImage:Page.files.symbol).font(.headline)
+                                .padding(.horizontal,25).frame(minHeight:52)
+                                .background(Page.history.tint.gradient,in:Capsule()).foregroundStyle(.black)
+                        }
+                        Button { page = .media } label: {
+                            Label("Review Photos",systemImage:Page.media.symbol).frame(minHeight:44)
+                        }
+                    }.padding(.horizontal,14).frame(maxWidth:460).frame(maxWidth:.infinity)
+                } else {
+                    Text("Compare scans of the same location. Partial scans show totals only.").foregroundStyle(.secondary)
+                }
+                LazyVGrid(columns:[GridItem(.adaptive(minimum:296),spacing:16)],spacing:16) {
                 ForEach(history) { item in
                     VStack(alignment:.leading,spacing:9) {
                         HStack {
