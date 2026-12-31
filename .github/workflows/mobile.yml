@@ -1,0 +1,41 @@
+name: Tidy Mobile
+on:
+  push:
+    branches: [mobile]
+    paths: ['Mobile/**', '.github/workflows/mobile.yml']
+permissions:
+  contents: read
+concurrency:
+  group: tidy-mobile-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: Mobile
+      - name: Check scan engine
+        run: |
+          xcodebuild -version
+          swiftc -swift-version 5 Mobile/App/Index.swift Mobile/Tests/IndexTests.swift -o "$RUNNER_TEMP/checks"
+          "$RUNNER_TEMP/checks"
+      - name: Package iPhone and iPad
+        run: Mobile/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tidy-iOS
+          path: |
+            Mobile/Tidy.ipa
+            Mobile/Tidy.ipa.sha256
+          if-no-files-found: error
+      - name: Test both devices
+        run: Mobile/Tests/smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Screens
+          path: Mobile/iP*.png
+          if-no-files-found: ignore

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>app.tidy.mobile.storage</string>
+<key>CFBundleName</key><string>Tidy</string>
+<key>CFBundleDisplayName</key><string>Tidy</string>
+<key>CFBundleExecutable</key><string>Tidy</string>
+<key>CFBundleShortVersionString</key><string>1.0.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+<key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
+<key>LSRequiresIPhoneOS</key><true/>
+<key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
+<key>MinimumOSVersion</key><string>17.0</string>
+<key>UILaunchScreen</key><dict/>
+<key>UISupportedInterfaceOrientations</key><array>
+<string>UIInterfaceOrientationPortrait</string>
+<string>UIInterfaceOrientationLandscapeLeft</string>
+<string>UIInterfaceOrientationLandscapeRight</string>
+<string>UIInterfaceOrientationPortraitUpsideDown</string>
+</array>
+<key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
+<key>NSPhotoLibraryUsageDescription</key><string>Review photos and videos you allow, measure local originals and compare copies. Removal requires your confirmation.</string>
+<key>NSPhotoLibraryAddUsageDescription</key><string>Allow Tidy to make changes you confirm in Photos.</string>
+<key>NSDocumentsFolderUsageDescription</key><string>Measure and preview files in folders you choose.</string>
+<key>PHPhotoLibraryPreventAutomaticLimitedAccessAlert</key><true/>
+</dict></plist>

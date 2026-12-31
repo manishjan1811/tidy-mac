@@ -1,0 +1,4 @@
+*.ipa
+*.ipa.sha256
+*.app/
+*.log
