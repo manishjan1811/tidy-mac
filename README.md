@@ -1,3 +1,17 @@
+# Tidy Mobile · iPhone & iPad
+
+**[Download Tidy.ipa](https://github.com/manishjan1811/tidy-mac/releases/download/tidy-mobile-v1.0.0/Tidy.ipa)** · [Install with Sideloadly](Docs/Mobile-Install.md) · [Source](Mobile) · [Mac version](https://github.com/manishjan1811/tidy-mac/tree/main)
+
+The mobile branch contains the first native iOS and iPadOS 17+ version. Sign the IPA with your own account using Sideloadly on your computer. Free personal profiles last seven days. Reconnect both devices before expiry to refresh their signatures.
+
+| iPhone | iPad |
+|:---:|:---:|
+| <img src="Docs/Mobile/iPhone.png" alt="iPhone overview with device capacity, folder and photo scans" width="240"> | <img src="Docs/Mobile/iPad.png" alt="iPad overview with sidebar and recent scans" width="420"> |
+
+The screenshots show simulator storage values. Choose a folder or allow selected photos to get started. File scans are read-only. Confirmed photo removal can sync through iCloud Photos. Mobile cannot clear other apps' system data.
+
+---
+
 # Tidy 7.2.1 for Mac
 
 Find large files, see which projects keep growing and preview items before deciding what to move to Trash. Scans run locally. No subscription is required.
