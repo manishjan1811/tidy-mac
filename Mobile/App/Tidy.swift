@@ -63,9 +63,10 @@ struct Hero: View {
     @State private var cache = [Int: UIImage]()
     var body: some View {
         ZStack {
-            Circle().fill(RadialGradient(colors:[page.tint.opacity(0.28),.clear],center:.center,startRadius:0,endRadius:130))
+            Rectangle().fill(RadialGradient(colors:[page.tint.opacity(0.24),.clear],center:.center,startRadius:0,endRadius:115))
             if let art { Image(uiImage:art).resizable().scaledToFit().shadow(color:.black.opacity(0.25),radius:16,y:16) }
         }
+        .frame(maxWidth:.infinity,alignment:.center)
         .onAppear { load(4) }
         .onChange(of:page) { _,_ in cache.removeAll(); load(4) }
         .simultaneousGesture(DragGesture(minimumDistance:8).onChanged { event in
@@ -140,7 +141,7 @@ struct Shell: View {
             ZStack {
                 Sky(page:p)
                 switch p {
-                case .home: Overview(page:$page)
+                case .home: Overview(page:$page,files:files,media:media)
                 case .files: Browser(model:files, page:p)
                 case .media: Browser(model:media, page:p)
                 case .history: Growth(files:files,media:media)
@@ -155,6 +156,8 @@ struct Shell: View {
 
 struct Overview: View {
     @Binding var page: Page
+    @ObservedObject var files: Library
+    @ObservedObject var media: Library
     @Environment(\.scenePhase) private var scene
     @State private var total:Int64 = 0
     @State private var free:Int64 = 0
@@ -164,21 +167,43 @@ struct Overview: View {
             ScrollView {
                 VStack(alignment:.leading, spacing:18) {
                     HStack {
-                        Text("Tidy").font(.title.bold())
+                        Text(geo.size.width > 530 ? "Storage overview" : "Tidy").font(.title.bold())
                         Spacer()
                         Button { info = true } label: { Image(systemName:"info.circle").font(.title2).frame(width:44,height:44) }
                             .accessibilityLabel("About storage and privacy")
                     }
-                    if geo.size.width > 610 {
-                        HStack { Hero(page:.home).frame(width:geo.size.width*0.42,height:310); capacity }
+                    if geo.size.width > 530 {
+                        HStack { Hero(page:.home).frame(width:min(410,geo.size.width*0.44),height:min(370,geo.size.height*0.36)); capacity }
                     } else {
-                        Hero(page:.home).frame(height:min(270,max(160,geo.size.height*0.29)))
+                        Hero(page:.home).frame(maxWidth:.infinity).frame(height:min(300,max(175,geo.size.height*0.31)))
                         capacity
                     }
                     Text("Explore storage").font(.title3.weight(.semibold)).padding(.top,4)
-                    LazyVGrid(columns:[GridItem(.adaptive(minimum:145),spacing:12)],spacing:12) {
-                        card(.files,"Scan a folder")
-                        card(.media,"Photos & videos")
+                    LazyVGrid(columns:[GridItem(.flexible(),spacing:12),GridItem(.flexible())],spacing:12) {
+                        card(.files,"Scan a folder",wide:geo.size.width > 530)
+                        card(.media,"Photos & videos",wide:geo.size.width > 530)
+                    }
+                    if geo.size.width > 530 {
+                        Text("Recent scans").font(.title3.weight(.semibold)).padding(.top,8)
+                        if let last = (files.history + media.history).max(by: { $0.date < $1.date }) {
+                            HStack {
+                                Image(systemName:"clock.fill").foregroundStyle(Page.home.tint)
+                                VStack(alignment:.leading,spacing:5) {
+                                    Text(last.name).font(.headline)
+                                    Text(last.date.formatted()).font(.footnote).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Text(pretty(last.size)).font(.title2)
+                            }.glass()
+                        } else {
+                            HStack(spacing:16) {
+                                Image(systemName:"lock.shield.fill").font(.largeTitle).foregroundStyle(.mint)
+                                VStack(alignment:.leading,spacing:5) {
+                                    Text("Only what you choose").font(.headline)
+                                    Text("Scan a folder or measure local photos to save your first total. History stays on this device.").foregroundStyle(.secondary)
+                                }
+                            }.glass()
+                        }
                     }
                     Button { page = .history } label: {
                         HStack(spacing:14) {
@@ -212,13 +237,25 @@ struct Overview: View {
             }
         }.glass()
     }
-    func card(_ target: Page,_ title: String) -> some View {
+    func card(_ target: Page,_ title: String,wide: Bool) -> some View {
         Button { page = target } label: {
             VStack(alignment:.leading,spacing:14) {
-                HStack { Image(systemName:target.symbol).font(.title2).foregroundStyle(target.tint); Spacer(); Image(systemName:"arrow.up.right").foregroundStyle(.secondary) }
-                Text(title).font(.headline).minimumScaleFactor(0.75).lineLimit(1)
+                HStack(alignment:.top) {
+                    if wide, let art = Artwork.load(target.art) {
+                        Image(uiImage:art).resizable().scaledToFit().frame(height:94)
+                    } else {
+                        Image(systemName:target.symbol).font(.title2).foregroundStyle(target.tint)
+                    }
+                    Spacer()
+                    Image(systemName:"arrow.up.right").foregroundStyle(.secondary)
+                }
+                Text(title).font(wide ? .title2.bold() : .headline).minimumScaleFactor(0.72).lineLimit(1)
+                if wide {
+                    Text(target == .files ? "Find large files and matching copies in Files or an external drive." : "Preview videos, review screenshots and measure local originals.").font(.subheadline).foregroundStyle(.secondary).lineLimit(3,reservesSpace:true)
+                }
             }.glass()
-        }
+            .background(target.tint.opacity(0.055),in:RoundedRectangle(cornerRadius:23))
+        }.buttonStyle(.plain)
     }
     func update() {
         let stats = try? FileManager.default.attributesOfFileSystem(forPath:NSHomeDirectory())

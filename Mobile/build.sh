@@ -22,7 +22,7 @@ echo '{"images":[{"filename":"Icon.png","idiom":"universal","platform":"ios","si
 xcrun actool "$work/Assets.xcassets" --compile "$app" --platform "$platform" --minimum-deployment-target 17.0 --target-device iphone --target-device ipad --app-icon AppIcon --output-partial-info-plist "$work/icons.plist"
 cp Info.plist "$app/Info.plist"
 /usr/libexec/PlistBuddy -c "Merge '$work/icons.plist'" "$app/Info.plist"
-plutil -replace CFBundleSupportedPlatforms.0 -string "$system" "$app/Info.plist"
+plutil -replace CFBundleSupportedPlatforms -json "[\"$system\"]" "$app/Info.plist"
 plutil -convert binary1 "$app/Info.plist"
 cp PrivacyInfo.xcprivacy Art/*.webp "$app/"
 xcrun --sdk "$platform" swiftc -sdk "$sdk" -target "$target" -swift-version 5 -parse-as-library -O -whole-module-optimization -module-name Tidy -Xlinker -rpath -Xlinker @executable_path/Frameworks App/*.swift -o "$app/Tidy"

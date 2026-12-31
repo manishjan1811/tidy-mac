@@ -209,6 +209,14 @@ enum PhotoIndex {
         Task {
             defer { deleting = false }
             do {
+                let deletingIDs = Set(items.map(\.id))
+                for group in report?.groups ?? [] where group.contains(where: { deletingIDs.contains($0.id) }) {
+                    let kept = group.contains { row in
+                        guard !deletingIDs.contains(row.id), let asset = PhotoIndex.asset(row.id) else { return false }
+                        return asset.modificationDate == row.date
+                    }
+                    guard kept else { throw MediaProblem.changed }
+                }
                 let assets = try items.map { item -> PHAsset in
                     guard !isLocked(item), let a = PhotoIndex.asset(item.id), a.modificationDate == item.date,
                           !a.isFavorite, a.canPerform(.delete) else { throw MediaProblem.changed }
