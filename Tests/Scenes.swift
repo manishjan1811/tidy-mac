@@ -184,10 +184,12 @@ private final class MotionWindow:NSWindow {
                 precondition(ActionAnchor.needsInset(frame:panel,visible:CGRect(x:0,y:60,width:1800,height:1100),fullScreen:false))
             }
         }
-        precondition(ToolCatalog.items.count==30 && Set(ToolCatalog.items).count==30)
+        precondition(ToolCatalog.items.count==31 && Set(ToolCatalog.items).count==31)
         precondition(ToolCatalog.search("   ")==ToolCatalog.items)
         precondition(ToolCatalog.search(" CoDEx ").contains(.ai))
         precondition(ToolCatalog.search("Monitoring").contains(.monitor))
+        precondition(ToolCatalog.search("wifi").contains(.networkSpeed))
+        precondition(!Page.networkSpeed.needsIndex && !Page.networkSpeed.hasRows)
         precondition(ToolCatalog.search("unmatched search string").isEmpty)
         precondition(ToolCatalog.status(.big,m)=="Scan needed")
         for hub in Hub.allCases {
@@ -227,7 +229,7 @@ private final class MotionWindow:NSWindow {
         precondition(ToolCatalog.status(.folder,m)==countText(s.files)+" files")
         precondition(ToolCatalog.status(.temp,m)==size(s.categories[1].bytes+s.categories[2].bytes+s.categories[3].bytes))
         precondition(ToolCatalog.status(.dashboard,m)==size(s.nodes[0].bytes))
-        print("PASS • 30 unique tool destinations, search, missing scan, live fixture sizes and counts")
+        print("PASS • 31 unique tool destinations, search, missing scan, live fixture sizes and counts")
         precondition(overview.actionTitle=="Explore")
         print("PASS • floating and compact button geometry, five action states and restore guard")
         print("Scope:",s.count,"apps",s.apps.count,"cloud",s.cloudRoots.count,"local",s.localCloud.count,"app data",s.containers.count,"groups",s.shared.count)
@@ -403,7 +405,7 @@ private final class MotionWindow:NSWindow {
                 precondition(m.managerVisible && m.compactRail && m.req.page==p)
                 if !chosen.contains("quick"){try capture("tool-"+String(describing:p))}
             }
-            print("PASS • 30 manager routes including read-only and no-result views")
+            print("PASS • 31 manager routes including read-only and no-result views")
             let temp=fm.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("TidyReview-"+UUID().uuidString)
             try fm.createDirectory(at:temp,withIntermediateDirectories:true)
             defer{try? fm.removeItem(at:temp)}
@@ -753,7 +755,7 @@ private final class MotionWindow:NSWindow {
             window.contentView=nil
             print("PASS • native panel, moved and resized window, report removal, compact fallback")
         }
-        let routes=Hub.allCases.map(\.page)+[.recent,.dashboard,.localFiles,.map,.guarded,.review,.monitor,.growth,.processes,.types,.folder,.gaps,.copies,.renders,.remnants,.users,.big,.dev,.temp,.ai,.installed,.containers,.shared,.online,.sync,.snapshots,.ideas,.bin,.hidden]
+        let routes=Hub.allCases.map(\.page)+[.recent,.dashboard,.localFiles,.map,.guarded,.review,.monitor,.networkSpeed,.growth,.processes,.types,.folder,.gaps,.copies,.renders,.remnants,.users,.big,.dev,.temp,.ai,.installed,.containers,.shared,.online,.sync,.snapshots,.ideas,.bin,.hidden]
         for page in routes {
             m.go(page)
             let end=Date().addingTimeInterval(4)

@@ -128,6 +128,11 @@ private struct Relief:Shape {
             case .hidden:m.ring(16,16,10,4);m.line(3,3,16,6,16);m.line(3,26,16,29,16)
             case .map:m.pill(3,3,26,26,8)
             case .snapshots:m.clock();m.line(3,3,4,3,11,10,11)
+            case .networkSpeed:
+                m.line(3,3,11,9,7,16,6,23,7,29,11)
+                m.line(3,7,16,12,13,16,12,20,13,25,16)
+                m.line(3,12,21,16,19,20,21)
+                m.pill(14,24,4,4,2)
             case .monitor:m.line(3.5,2,17,9,17,13,5,19,27,23,17,30,17)
             }
         }

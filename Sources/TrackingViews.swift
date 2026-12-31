@@ -12,34 +12,6 @@ func sourceTitle(_ p:Point)->String {
     default:return p.label
     }
 }
-struct MenuControls:View {
-    @ObservedObject var m:StateModel
-    @Environment(\.openWindow) var openWindow
-    func show(_ page:Page){
-        NSApp.activate(ignoringOtherApps:true)
-        openWindow(id:"main")
-        if !m.scanning {m.go(page)}
-    }
-    var body:some View {
-        Text(size(m.free)+" free on Mac")
-        if m.free<Int64(m.warningGB)*1_000_000_000 {Text("Low storage • below \(m.warningGB) GB")}
-        if let row=m.comparison.lines.first(where:{($0.delta ?? 0)>0 && ["Apps","Projects","Temp","Codex"].contains($0.point.group)}){
-            Text(sourceTitle(row.point)+"  "+signedSize(row.delta!))
-        }
-        Divider()
-        Button("Saved scans"){show(.recent)}
-        Button("Open Tidy"){show(.home)}
-        Button("Review list"){show(.review)}
-        Button("All tools"){show(.tools)}
-        Button("Review growth"){show(.growth)}
-        Button("Temp processes"){show(.processes)}
-        Button("Monitoring settings"){show(.monitor)}
-        if m.running {Text("Working…")}
-        else {Button("Update Mac data"){show(.home);m.start(dataRoot)}}
-        Divider()
-        Button("Quit Tidy"){NSApplication.shared.terminate(nil)}
-    }
-}
 struct GrowthLink:View {
     @ObservedObject var m:StateModel
     var body:some View {
@@ -219,11 +191,13 @@ struct MonitorView:View {
                 Image(systemName:"internaldrive").font(.largeTitle).foregroundStyle(m.free<Int64(m.warningGB)*1_000_000_000 ? Color.orange:sea)
                 VStack(alignment:.leading,spacing:5){
                     Text(size(m.free)+" free").font(.title.bold())
-                    Text("The menu bar checks free space every minute while Tidy is running.").foregroundStyle(muted)
+                    Text("Tidy checks free space every minute while running.").foregroundStyle(muted)
                 }
                 Spacer()
                 Button("Measure now"){m.start(dataRoot)}.disabled(m.running)
             }.panel()
+            MeterSettings().panel()
+            Button("Open network speed"){m.go(.networkSpeed)}
             VStack(alignment:.leading,spacing:14){
                 SettingsLink{Label("Appearance · "+(m.classic ? "Classic (6.0)":"Light review (6.1)"),systemImage:"paintpalette")}
                 HStack{Text("Power & performance").font(.title3.bold());Spacer();Button("Permissions…"){m.permissions()}}

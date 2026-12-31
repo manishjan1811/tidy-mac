@@ -37,7 +37,7 @@ enum Hub:String,CaseIterable {
 }
 extension Page {
     var isHero:Bool { [.home,.clean,.safety,.changes,.apps,.media,.lens,.cloud].contains(self) }
-    var needsIndex:Bool { !isHero && ![Page.recent,.tools,.activity,.review,.guarded,.growth,.monitor,.snapshots,.processes,.sync].contains(self) }
+    var needsIndex:Bool { !isHero && ![Page.recent,.tools,.activity,.review,.guarded,.growth,.monitor,.networkSpeed,.snapshots,.processes,.sync].contains(self) }
     var hub:Hub {
         switch self {
         case .home,.dashboard:return .home
@@ -49,7 +49,7 @@ extension Page {
         case .lens,.map,.hidden,.types,.users,.snapshots:return .map
         case .cloud,.localFiles,.online,.cloudRoots,.sync:return .cloud
         case .tools,.review:return .tools
-        case .recent,.activity,.monitor:return .activity
+        case .recent,.activity,.monitor,.networkSpeed:return .activity
         }
     }
     var hint:String {
@@ -58,6 +58,7 @@ extension Page {
         case .dashboard:return "Summary of the last completed scan"
         case .processes:return "PID chains, open files and Codex workspaces"
         case .growth:return "Compare measurements and repeat growth"
+        case .networkSpeed:return "Live Wi-Fi, download, upload and internet test"
         case .monitor:return "Alerts, schedules and weekly reports"
         case .map:return "Drill into a folder by size"
         case .copies:return "Compare identical files, photos and videos"

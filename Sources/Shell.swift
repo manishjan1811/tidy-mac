@@ -89,6 +89,7 @@ struct ReportShell:View{
         else if page == .processes {ProcessView(watch:m.watch,m:m)}
         else if page == .growth {GrowthView(m:m)}
         else if page == .monitor {MonitorView(m:m)}
+        else if page == .networkSpeed {NetworkSpeedView()}
         else if page == .snapshots {SnapshotView(m:m)}
         else if page == .sync {SyncView(m:m)}
         else if let s=m.storage{
@@ -235,7 +236,9 @@ struct MainView:View {
     }
 }
 @MainActor final class TidyLifecycle:NSObject,NSApplicationDelegate {
+    let status=TidyStatusItem()
     weak var model:StateModel?
+    func applicationWillTerminate(_ notification:Notification) {TrafficMeter.shared.shutdown()}
     private var waiting=false
     func applicationShouldTerminate(_ sender:NSApplication)->NSApplication.TerminateReply {
         guard let model else{return .terminateNow}
@@ -261,6 +264,7 @@ struct MainView:View {
     var body:some Scene {
         Window("Tidy",id:"main"){
             MainView(m:model).tint(accent).preferredColorScheme(.dark)
+                .modifier(MenuBridge(model:model,status:lifecycle.status))
                 .onAppear{lifecycle.model=model}
         }.windowStyle(.hiddenTitleBar).defaultSize(width:1200,height:684)
         .commands{
@@ -271,13 +275,11 @@ struct MainView:View {
                 Button("Full scan"){model.start(model.disk.path,force:true)}.keyboardShortcut("r",modifiers:[.shift,.command]).disabled(model.accessPresented || model.running || model.selected != nil)
                 Button("Choose folder…"){model.choose()}.keyboardShortcut("o").disabled(model.accessPresented || model.running || model.selected != nil)
                 Button("Review list"){model.go(.review)}.keyboardShortcut("l").disabled(model.accessPresented || model.scanning || model.selected != nil)
+                Button("Network speed…"){model.go(.networkSpeed)}.disabled(model.accessPresented || model.scanning || model.selected != nil)
                 Button("Saved scans"){model.go(.recent)}.keyboardShortcut("j").disabled(model.accessPresented || model.scanning || model.selected != nil)
                 Button("Permissions & Full Disk Access…"){model.permissions()}.disabled(model.accessPresented || model.scanning || model.selected != nil)
             }
         }
-        Settings {AppearanceSettings(m:model)}
-        MenuBarExtra {
-            MenuControls(m:model)
-        }label:{Text((model.free<Int64(model.warningGB)*1_000_000_000 ? "⚠ " : "")+size(model.free)+" free")}
+        Settings {TidySettings(m:model)}
     }
 }

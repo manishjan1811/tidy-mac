@@ -2,16 +2,25 @@
 
 | Device | Download | How to install |
 | --- | --- | --- |
-| Mac with Apple silicon · macOS 14+ | **[Tidy.dmg](https://github.com/manishjan1811/tidy-mac/releases/download/tidy-7.2.1/Tidy.dmg)** | [Drag to Applications](#install-tidy-on-your-mac) |
+| Mac with Apple silicon · macOS 14+ | **[Tidy.dmg](https://github.com/manishjan1811/tidy-mac/releases/download/tidy-7.3/Tidy.dmg)** | [Drag to Applications](#install-tidy-on-your-mac) |
 | iPhone · iOS 17+ and iPad · iPadOS 17+ | **[Tidy.ipa](https://github.com/manishjan1811/tidy-mac/releases/download/tidy-mobile-v1.1.0/Tidy.ipa)** | [Sign with Sideloadly on your computer](https://github.com/manishjan1811/tidy-mac/blob/mobile/Docs/Mobile-Install.md) |
 
 Both files are public. The mobile testing build needs signing for each device before it can run. A free Apple Account requires refresh every seven days. [Mobile screenshots and source](https://github.com/manishjan1811/tidy-mac/tree/mobile) · [All releases](https://github.com/manishjan1811/tidy-mac/releases)
 
-## Tidy 7.2.1 for Mac
+## Tidy 7.3 for Mac
 
 Find large files, see which projects keep growing and preview items before deciding what to move to Trash. Scans run locally. No subscription is required.
 
-**[Download Tidy.dmg](https://github.com/manishjan1811/tidy-mac/releases/download/tidy-7.2.1/Tidy.dmg)** · [Release page](https://github.com/manishjan1811/tidy-mac/releases/tag/tidy-7.2.1) · [Installation help](#installation-help) · [File review](#reviewing-a-duplicate)
+**[Download Tidy.dmg](https://github.com/manishjan1811/tidy-mac/releases/download/tidy-7.3/Tidy.dmg)** · [Release page](https://github.com/manishjan1811/tidy-mac/releases/tag/tidy-7.3) · [Installation help](#installation-help) · [File review](#reviewing-a-duplicate)
+
+## Menu bar and network speed
+
+1. Open **Tidy → Settings…** (⌘,) and select **Menu Bar**. Choose **Free space on this Mac**, **Live download and upload**, either, or both. These settings are saved. On a fresh install, storage starts on and traffic starts off.
+2. The storage figure follows the startup data volume, including when you scan a folder or external disk. It refreshes about once a minute. A warning appears below the threshold set in **All tools → Monitoring**.
+3. The numbers beside **↓** and **↑** show incoming and outgoing traffic, in that order. The two share the unit shown at the right. Choose bits or bytes per second in Settings. For example, 8 Mbps is 1 MB/s.
+4. Open **All tools → Network speed** (or **Storage → Network speed…**) to see the interface, separate scales, recent peaks and up to 60 chart samples. A file scan and Full Disk Access are unnecessary. Live sampling reads one active interface's 64-bit byte counters about once a second. Rates include local network traffic and overhead. A quiet network can show zero. Switching connections or waking the Mac resets the baseline.
+5. For a separate estimate of internet capacity, click **Run test…** and review the confirmation. The built-in macOS networkQuality test sends and receives data, which can affect other apps or use a mobile allowance. It runs on demand only. Cancel from this panel.
+6. Keep Tidy running to keep the menu item. With both switches off it disappears. Reopen the app from Applications to restore it. If the bar is crowded, look under the hidden items chevron. On supported macOS versions, Command-drag the Tidy reading to position it.
 
 ## Install Tidy on your Mac
 
@@ -19,13 +28,13 @@ You can do this in Finder. No Terminal, Xcode or Blender is needed.
 
 **Check your Mac first.** Click the Apple menu  → **About This Mac**. This build requires an **Apple silicon** chip (Apple M series) and **macOS 14 Sonoma or later**. Intel Macs are unsupported.
 
-**Already have Tidy?** In Finder, select your installed app and press **⌘I** (Get Info). If the version is **7.2.1**, you can [skip to setup](#4-choose-what-tidy-can-read). For older versions, [update your existing copy](#updating-an-older-copy).
+**Already have Tidy?** In Finder, select your installed app and press **⌘I** (Get Info). If the version is **7.3**, you can [skip to setup](#4-choose-what-tidy-can-read). For older versions, [update your existing copy](#updating-an-older-copy).
 
 ### 1. Download the installer
 
 1. Choose the Mac download above. Public downloads do not require a GitHub account.
-2. Click **[Download Tidy.dmg](https://github.com/manishjan1811/tidy-mac/releases/download/tidy-7.2.1/Tidy.dmg)**. On the release page, the same file is under **Assets**. The source code ZIP and the checksum file are for developers and verification.
-3. Open **Finder → Downloads** and double-click **Tidy.dmg**. Wait for the **Tidy 7.2.1** window. If only a disk appears, click **Tidy 7.2.1** under **Locations** in Finder.
+2. Click **[Download Tidy.dmg](https://github.com/manishjan1811/tidy-mac/releases/download/tidy-7.3/Tidy.dmg)**. On the release page, the same file is under **Assets**. The source code ZIP and the checksum file are for developers and verification.
+3. Open **Finder → Downloads** and double-click **Tidy.dmg**. Wait for the **Tidy 7.3** window. If only a disk appears, click **Tidy 7.3** under **Locations** in Finder.
 
 ### 2. Drag Tidy into Applications
 
@@ -35,7 +44,7 @@ Press and hold the **Tidy icon on the left**, move it onto the **blue Applicatio
 
 ### 3. Eject the disk and open your installed app
 
-1. In the Finder sidebar, click the eject symbol **⏏** beside **Tidy 7.2.1**. Your installed app stays on your Mac.
+1. In the Finder sidebar, click the eject symbol **⏏** beside **Tidy 7.3**. Your installed app stays on your Mac.
 2. In Finder press **⇧⌘A** (Shift + Command + A) to open Applications. Double-click **Tidy** there. On later visits you can press **⌘Space**, type **Tidy** and press Return.
 3. If you see a security warning, pause and read [macOS verification warnings](#macos-verification-warnings). This build is signed locally and has no Apple notarization.
 
@@ -66,7 +75,7 @@ On **Set up Tidy**, choose **Continue for now** to start with current access. To
 
 ### macOS verification warnings
 
-This 7.2.1 build uses an ad hoc signature. Apple has not verified the publisher or notarized the app. A downloaded copy can be blocked on first open.
+This 7.3 build uses an ad hoc signature. Apple has not verified the publisher or notarized the app. A downloaded copy can be blocked on first open.
 
 - If macOS only says it cannot verify the developer, first confirm you downloaded the file from this project's release and trust its source. If you decide to proceed, follow [Apple’s instructions for opening a trusted app](https://support.apple.com/en-us/102445) under **System Settings → Privacy & Security → Open Anyway**, if offered.
 - If macOS reports damage or malware, the checksum differs, or you are unsure of the source, stop. Do not disable Mac security features. For a managed Mac, ask your administrator.
@@ -79,7 +88,7 @@ Finish active work and quit Tidy with **⌘Q**. In Finder, locate the folder con
 
 | What you see | What to do |
 |---|---|
-| GitHub shows 404 or asks you to sign in | Make sure the address starts with github.com/manishjan1811/tidy-mac. Open the [release page](https://github.com/manishjan1811/tidy-mac/releases/tag/tidy-7.2.1) and expand **Assets**. |
+| GitHub shows 404 or asks you to sign in | Make sure the address starts with github.com/manishjan1811/tidy-mac. Open the [release page](https://github.com/manishjan1811/tidy-mac/releases/tag/tidy-7.3) and expand **Assets**. |
 | A folder full of code | Download **Tidy.dmg** from Assets. You can leave the code folder alone. |
 | The installer appears every time | Eject the disk and open the copy in Applications. After a successful launch you can remove the downloaded DMG. |
 | A scan still shows restricted locations | Check **Protection → Scan coverage**. A saved scan can show old gaps. Run a fresh full scan after changing access. Some system locations remain restricted. |
@@ -188,9 +197,9 @@ For maintainers, run `./make-dmg.sh` from a clean checkout on a Mac with Command
 
 Use `./assemble-release.sh` after checking out this branch to reconstruct the signed Tidy.zip from the Release directory. The script verifies SHA-256 before writing the final archive. The larger file is stored in parts to stay within Git hosting limits. The editable Blender source and Art/Motion.zip are sufficient for a fresh local build using ./build.sh. See [Phase 4 checks](Phase-4.md) for the measurement method.
 
-### Restore 7.2
+### Restore 7.2.1
 
-For a Git checkout with the `tidy-7.2` tag and a personal install at `~/Applications/Tidy.app` only. The script does not replace an app in `/Applications`. Finish active work, then run `./rollback.sh` in this folder. It checks the tagged ZIP checksum and signature, requests a normal quit of the installed Tidy, switches a clean checkout to the baseline tag and reopens the prior app. Uncommitted changes stop the rollback. The Phase 1 branch remains available. Saved scans live outside the checkout. macOS may prompt again for permissions after changing builds. Run `./rollback.sh --check` for verification without switching versions. To use only the earlier visual layout, switch Appearance instead.
+For a Git checkout with the `tidy-7.2.1` tag and a personal install at `~/Applications/Tidy.app` only. The script does not replace an app in `/Applications`. Finish active work, then run `./rollback.sh` in this folder. It checks the tagged ZIP checksum and signature, requests a normal quit of the installed Tidy, switches a clean checkout to the baseline tag and reopens the prior app. Uncommitted changes stop the rollback. The Phase 1 branch remains available. Saved scans live outside the checkout. macOS may prompt again for permissions after changing builds. Run `./rollback.sh --check` for verification without switching versions. To use only the earlier visual layout, switch Appearance instead.
 
 
 ### Reviewing a duplicate
@@ -233,7 +242,7 @@ Click **Scan** in Mac overview for the writable Mac volume, or use the location 
 | Files | Large files, exact duplicate checks, editing outputs and hidden-file browsing |
 | Storage map | Interactive tiles and radial view with per-folder navigation, users, file types and snapshots |
 | Cloud files | Allocation under local Mobile Documents and CloudStorage locations, macOS dataless flags and known sync-related history. No cloud login or remote quota query. |
-| All tools | Search all 30 tools by name, use or module. Cards show available measurements from the open scan and indicate when a scan is needed. |
+| All tools | Search all 31 tools by name, use or module. Cards show available measurements from the open scan and indicate when a scan is needed. |
 | Activity | Current Mac capacity, repeat growth, coverage, history, weekly reports, notifications, monitoring and up to 200 new Trash receipts |
 
 ## Tools and activity

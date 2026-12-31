@@ -32,10 +32,10 @@ extension View {
 }
 
 enum ToolCatalog {
-    static let items:[Page]=[.recent,.ai,.processes,.dev,.big,.copies,.renders,.temp,.ideas,.bin,.installed,.containers,.shared,.remnants,.localFiles,.online,.sync,.users,.folder,.hidden,.types,.map,.snapshots,.gaps,.guarded,.review,.monitor,.growth,.dashboard,.cloudRoots]
+    static let items:[Page]=[.recent,.networkSpeed,.ai,.processes,.dev,.big,.copies,.renders,.temp,.ideas,.bin,.installed,.containers,.shared,.remnants,.localFiles,.online,.sync,.users,.folder,.hidden,.types,.map,.snapshots,.gaps,.guarded,.review,.monitor,.growth,.dashboard,.cloudRoots]
     static func search(_ text:String)->[Page]{
         let query=text.trimmingCharacters(in:.whitespacesAndNewlines)
-        return items.filter{query.isEmpty || ($0.rawValue+" "+$0.hint+" "+$0.hub.label).localizedCaseInsensitiveContains(query)}
+        return items.filter{query.isEmpty || ($0 == .networkSpeed && "wifi wi-fi network speed speedtest bandwidth menu bar Mbps download upload".localizedCaseInsensitiveContains(query)) || ($0.rawValue+" "+$0.hint+" "+$0.hub.label).localizedCaseInsensitiveContains(query)}
     }
     // The gallery reads existing aggregates. Opening it never enumerates the disk.
     static func status(_ page:Page,_ m:StateModel)->String? {
@@ -49,6 +49,7 @@ enum ToolCatalog {
         case .recent:return m.recents.isEmpty ? "No saved scans":"\(m.recents.count) saved"
         case .guarded:return "\(countText(m.guarded.count)) protected"
         case .review:return "\(countText(m.basket.count)) selected"
+        case .networkSpeed:return "Live"
         case .monitor:return m.interval>0 ? "Every \(m.interval) h":"Manual"
         case .growth,.sync:return "\(countText(m.history.count)) readings"
         case .processes:return m.watch.prefix+"*"
