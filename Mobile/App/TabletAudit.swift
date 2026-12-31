@@ -94,8 +94,12 @@ import SwiftUI
             await capture(orientation+"-PhotoResults",.media,size:targetSize)
             await capture(orientation+"-History",.history,size:targetSize)
             await capture(orientation+"-Recent",.home,size:targetSize)
-            let asset = Bundle.main.url(forResource:"TidyMark",withExtension:"png")!
-            let row = Entry(id:"sample",name:"TidyMark.png",detail:"Design/Brand/Icons/TidyMark.png",kind:.photo,bytes:try? Int64(Data(contentsOf:asset).count),date:nil,url:asset)
+        }
+        await capture("Narrow",.files,size:CGSize(width:390,height:844),force:true)
+        for landscape in [false,true] {
+            let orientation = landscape ? "Landscape":"Portrait"
+            let targetSize = CGSize(width:landscape ? big:small,height:landscape ? small:big)
+            let row = Entry(id:"preview-fixture",name:"TidyMark.png",detail:"Design/Brand/Icons/TidyMark.png",kind:.photo,bytes:nil,date:nil)
             let preview = UIHostingController(rootView:Detail(row:row,model:files)
                 .preferredColorScheme(.dark).frame(width:targetSize.width,height:targetSize.height))
             root.addChild(preview)
@@ -114,7 +118,6 @@ import SwiftUI
             preview.view.removeFromSuperview()
             preview.removeFromParent()
         }
-        await capture("Narrow",.files,size:CGSize(width:390,height:844),force:true)
         try! Data(log.utf8).write(to:out.appendingPathComponent("iPad-audit.txt"))
     }
 }

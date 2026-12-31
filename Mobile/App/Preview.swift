@@ -115,6 +115,13 @@ struct Detail: View {
         }
     }
     func load() {
+        #if targetEnvironment(simulator)
+        if CommandLine.arguments.contains("--layout-audit") && row.id == "preview-fixture" {
+            image = UIImage(named:"TidyMark.png")
+            unavailable = image == nil
+            return
+        }
+        #endif
         guard row.url == nil else { return }
         guard let asset = PhotoIndex.asset(row.id) else { unavailable = true; return }
         if row.kind == .video {

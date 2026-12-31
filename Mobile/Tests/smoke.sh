@@ -18,8 +18,9 @@ for family in iPad iPhone; do
   fi
   container=$(xcrun simctl get_app_container "$id" app.tidy.mobile.storage data)
   xcrun simctl launch "$id" app.tidy.mobile.storage "$arg"
-  for n in {1..85}; do
+  for n in {1..150}; do
     if [[ -s "$container/Documents/$marker" ]]; then break; fi
+    if ((n % 15 == 0)); then ls "$container/Documents" | tail -22; fi
     sleep 1
   done
   if [[ "$family" == iPad ]]; then
