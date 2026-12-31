@@ -29,6 +29,8 @@ typedef bool (*STChange)(void *,const char *,bool,bool);
 enum {ST_UNAVAILABLE=1, ST_RESET, ST_GAP, ST_OVERFLOW, ST_TIMEOUT, ST_NOBASE, ST_IDENTITY, ST_INTERRUPTED, ST_INCOMPLETE};
 bool st_fence(const char *root,STFence *fence);
 int st_changes(const char *root,const STFence *prior,STFence *next,STChange handler,void *ctx);
+// Consumes the caller's exclusive raw snapshot, including on failure.
+STIndex *st_consume_snapshot(STIndex *,const char *,STProgress,void *,STUpdate *,bool *);
 STIndex *st_refresh(STIndex *old,const char *path,STProgress callback,void *context,STUpdate *stats);
 STIndex *st_recheck(STIndex *,const char *,STProgress,void *,STUpdate *,const uint32_t *,uint32_t);
 bool st_tracked(STIndex *s);
@@ -54,3 +56,5 @@ typedef struct {
 } TidyMemory;
 bool tidy_memory(TidyMemory *);
 uint64_t tidy_footprint(int pid);
+
+uint64_t tidy_process_start(int pid);

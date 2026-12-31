@@ -324,15 +324,26 @@ private final class MotionWindow:NSWindow {
             precondition(system.raw.total == ProcessInfo.processInfo.physicalMemory)
             precondition(system.percent>=0 && system.percent<=100 && tidy_footprint(getpid())>0)
             let stamp=Date()
-            precondition(!MemoryApp.eligible(getpid(),"example","/Applications/Example.app",stamp,active:false))
-            precondition(!MemoryApp.eligible(100,"com.apple.finder","/Applications/Finder.app",stamp,active:false))
-            precondition(!MemoryApp.eligible(100,"example","/System/Applications/Test.app",stamp,active:false))
-            precondition(!MemoryApp.eligible(100,"example","/Applications/Test.app",stamp,active:true))
-            let viewID=UUID()
-            MemoryMonitor.shared.show(viewID,true)
-            precondition(MemoryMonitor.shared.sampling)
-            MemoryMonitor.shared.show(viewID,false)
-            precondition(!MemoryMonitor.shared.sampling)
+            func block(_ pid:pid_t,_ bundle:String,_ path:String,_ stamp:UInt64=1,accessory:Bool=false,active:Bool=false)->Bool {
+                MemoryApp.blocked(pid,bundle,path,stamp,active:active,accessory:accessory) != nil
+            }
+            precondition(block(getpid(),"example","/Applications/Example.app"))
+            precondition(block(100,"com.apple.finder","/System/Library/CoreServices/Finder.app"))
+            precondition(block(100,"example","/System/Applications/Test.app"))
+            precondition(block(100,"example","/Applications/Test.app",active:true))
+            precondition(block(100,"example","/Applications/A.app/Contents/Helpers/Child.app"))
+            precondition(block(100,"example","/Applications/Test.app",0))
+            precondition(!block(100,"com.apple.TextEdit","/System/Applications/TextEdit.app"))
+            precondition(!block(100,"example","/Volumes/External/Test.app"))
+            precondition(!block(100,"example","/Applications/Menu.app",accessory:true))
+            let monitor=MemoryMonitor.shared
+            precondition(monitor.updated==nil && monitor.samples.isEmpty)
+            monitor.scan()
+            let firstScan=monitor.updated
+            RunLoop.current.run(until:Date().addingTimeInterval(2.25))
+            precondition(firstScan != nil && monitor.updated==firstScan && monitor.samples.count==1)
+            monitor.scan()
+            precondition(monitor.samples.count==2)
             let tester=StateModel()
             tester.timer?.invalidate()
             tester.cacheOn=true
@@ -356,7 +367,7 @@ private final class MotionWindow:NSWindow {
             precondition(tester.storage?.count==scan.count && tester.storage?.nodes[0].bytes==scan.nodes[0].bytes)
             tester.trail=[];tester.go(.home)
             precondition(tester.releaseScan(automatic:true))
-            print("PASS • memory totals, protected apps, observer lifecycle, manual release, guards, restore and automatic release")
+            print("PASS • memory totals, protected apps, manual RAM snapshots, manual release, guards, restore and automatic release")
         }
         if chosen.contains("coverage") {
             let initial=m.classic

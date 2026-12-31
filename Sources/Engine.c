@@ -29,6 +29,7 @@ struct STIndex {
     struct statfs *virtuals;
     int virtualCount;
     uint32_t retries,recovered;
+    bool privateMerge; // never set on a snapshot shared with the UI
     bool mapped; // fixed-size, immutable snapshot arrays
 };
 // Snapshot the kernel mount table once per index. MNT_NOWAIT does not
@@ -500,9 +501,13 @@ static bool full_name(const STIndex *s,const char *root,uint32_t i,char *path){
 static bool reconcile_links(STIndex *s,const char *root,Delta *d){
     STIndex affected={0};
     for(uint32_t i=0;i<d->old->count;i++){
-        STNode n=d->old->nodes[i];
-        if((n.flags&ST_HARD) && !(d->marks[i]&REUSED))firstLink(&affected,n.ino);
+        if(d->marks[i]&REUSED)continue;
+        const STNode *n=&d->old->nodes[i];
+        if(n->flags&ST_HARD)firstLink(&affected,n->ino);
     }
+    // No lookup or hard-link discovery reads the old rows after this point.
+    free(d->slots);d->slots=NULL;
+    if(!materialize(s,d)){free(affected.links);return false;}
     // Fresh hard links were collected while visiting the changed listings.
     for(size_t i=0;i<s->linkCap;i++)if(s->links[i])firstLink(&affected,s->links[i]);
     free(s->links);s->links=NULL;s->linkCount=s->linkCap=0;
@@ -591,7 +596,7 @@ static STIndex *merge(STIndex *base,const char *root,STProgress callback,void *c
     const char *leaf=strrchr(root,'/');
     visit(s,AT_FDCWD,path,strlen(path),leaf && leaf[1]?leaf+1:root,m,0,0);
     if(s->stop || !s->count || s->nodes[0].issue || !reconcile_links(s,root,&d) || !validate_tree(s)){
-        stats->status=ST_INCOMPLETE;goto done;
+        if(!stats->status)stats->status=ST_INCOMPLETE;goto done;
     }
     free(s->links);s->links=NULL;s->delta=NULL;
 done:
@@ -602,9 +607,20 @@ done:
         }
         free(d.added);
     }
-    free(d.slots);free(d.marks);
+    free(d.runs);free(d.slots);free(d.marks);
     if(stats->status){st_free(s);return NULL;}
     return s;
+}
+// Only accepts a newly loaded, exclusive snapshot. Ownership is consumed
+// even on cancellation. The disk files are read-only and remain authoritative.
+STIndex *st_consume_snapshot(STIndex *base,const char *root,STProgress cb,void *ctx,STUpdate *stats,bool *unchanged){
+    *unchanged=false;
+    if(base)base->privateMerge=true;
+    STIndex *out=merge(base,root,cb,ctx,stats,NULL,0,NULL,0);
+    if(!out && !stats->status && base){
+        base->privateMerge=false;*unchanged=true;return base;
+    }
+    st_free(base);return out;
 }
 STIndex *st_refresh(STIndex *base,const char *path,STProgress cb,void *ctx,STUpdate *stats){
     return merge(base,path,cb,ctx,stats,NULL,0,NULL,0);
@@ -826,4 +842,13 @@ uint64_t tidy_footprint(int pid) {
     struct rusage_info_v6 usage={0};
     if(proc_pid_rusage(pid,RUSAGE_INFO_V6,(rusage_info_t *)&usage))return 0;
     return usage.ri_phys_footprint;
+}
+
+// A PID alone can be recycled between a snapshot and confirmation.
+uint64_t tidy_process_start(int pid) {
+    if(pid<=1)return 0;
+    struct proc_bsdinfo info={0};
+    if(proc_pidinfo(pid,PROC_PIDTBSDINFO,0,&info,sizeof(info))!=sizeof(info) ||
+       info.pbi_uid!=getuid() || info.pbi_ruid!=getuid() || !info.pbi_start_tvsec)return 0;
+    return (uint64_t)info.pbi_start_tvsec*1000000ULL+info.pbi_start_tvusec;
 }

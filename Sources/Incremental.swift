@@ -43,7 +43,7 @@ extension Storage {
 
     /// The baseline is immutable. A failed or cancelled update never mutates it.
     static func measure(_ root:String,base:Storage?,control:ScanControl,force:Bool=false,
-                        scheduled:Bool=false,recheck:Bool=false,onFallback:(String)->Void={_ in})->RefreshResult? {
+                        scheduled:Bool=false,recheck:Bool=false,diskBase:RecentIndex?=nil,onFallback:(String)->Void={_ in})->RefreshResult? {
         let start=ProcessInfo.processInfo.systemUptime
         func result(_ s:Storage,_ kind:String,_ stats:STUpdate,_ reason:String?=nil,_ unchanged:Bool=false)->RefreshResult{
             let report=RefreshSummary(root:root,date:Date(),kind:kind,visited:Int(stats.visited),
@@ -54,6 +54,24 @@ extension Storage {
         }
         guard !control.cancelled else{return nil}
         var fallback:String?
+        if scheduled,!force,!recheck,base==nil,let slot=diskBase,slot.root==root,
+           let raw=slot.readExclusive(control) {
+            var stats=STUpdate(),unchanged=false
+            let ctx=Unmanaged.passUnretained(control).toOpaque()
+            let merged=st_consume_snapshot(raw,root,{ctx,n,p in
+                let task=Unmanaged<ScanControl>.fromOpaque(ctx!).takeUnretainedValue()
+                task.report?(Int(n),String(cString:p!))
+                return task.checkpoint()
+            },ctx,&stats,&unchanged)
+            if let merged {
+                guard let index=Storage(root,control,merged:merged) else{return nil}
+                return result(index,unchanged ? "No changes":"Incremental",stats,nil,unchanged)
+            }
+            if control.cancelled || stats.status==ST_INTERRUPTED {return nil}
+            fallback=reason(stats.status)
+            onFallback(fallback!)
+            if [ST_IDENTITY,ST_TIMEOUT,ST_UNAVAILABLE,ST_INCOMPLETE,ST_NOBASE].contains(Int(stats.status)) {return nil}
+        }
         if !force,let previous=base,previous.root==root,previous.nodes[0].issue==0 {
             var stats=STUpdate()
             let ctx=Unmanaged.passUnretained(control).toOpaque()

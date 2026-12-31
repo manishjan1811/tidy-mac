@@ -5,7 +5,14 @@ typedef struct Added {
     uint32_t parent;
     char name[];
 } Added;
+// A scheduled disk-backed refresh has a private input. Defer large
+// unchanged subtrees until the last old-index lookup has finished.
 typedef struct {
+    uint32_t first, dest, count, name, destName, length, parent;
+} ReuseRun;
+typedef struct {
+    ReuseRun *runs;
+    uint32_t runCount,runCap;
     Added **added;
     STIndex *old;
     STUpdate *stats;
@@ -125,6 +132,67 @@ static bool reserve(STIndex *s,uint32_t count,uint32_t names){
     }
     return true;
 }
+static void copy_run(STIndex *s,const STIndex *old,ReuseRun r){
+    STNode *dst=s->nodes+r.dest;
+    const STNode *src=old->nodes+r.first;
+    uint32_t shift=r.dest-r.first,offset=r.destName-r.name;
+    memcpy(s->names+r.destName,old->names+r.name,r.length);
+    if(!shift && !offset)memcpy(dst,src,r.count*sizeof(*src));
+    else for(uint32_t j=0;j<r.count;j++){
+        STNode v=src[j];
+        v.parent+=shift;v.end+=shift;v.offset+=offset;
+        dst[j]=v;
+    }
+    dst[0].parent=r.parent;
+    if(old->origin)memcpy(s->origin+r.dest,old->origin+r.first,r.count*sizeof(uint32_t));
+    else for(uint32_t j=0;j<r.count;j++)s->origin[r.dest+j]=r.first+j;
+}
+
+enum { MERGE_BLOCK=128*1024 };
+static bool plan_run(Delta *d,ReuseRun run) {
+    if(d->runCount==d->runCap){
+        uint32_t cap=d->runCap ? d->runCap*2 : 256;
+        ReuseRun *items=realloc(d->runs,cap*sizeof(*items));
+        if(!items)return false;
+        d->runs=items;d->runCap=cap;
+    }
+    d->runs[d->runCount++]=run;
+    return true;
+}
+// Only whole pages of private, anonymous mappings can be retired. Count
+// readers per block so reordered and overlapping ranges are both safe.
+static void account_blocks(void *start,size_t capacity,uint32_t *readers,
+                           size_t at,size_t bytes,bool copyFinished){
+    if(!readers || !bytes)return;
+    for(size_t i=at/MERGE_BLOCK;i<=(at+bytes-1)/MERGE_BLOCK;i++){
+        if(!copyFinished){readers[i]++;continue;}
+        if(--readers[i]==0 && (i+1)*MERGE_BLOCK<=capacity)
+            (void)madvise((char*)start+i*MERGE_BLOCK,MERGE_BLOCK,MADV_FREE_REUSABLE);
+    }
+}
+static bool materialize(STIndex *s,Delta *d){
+    if(!d->runCount)return true;
+    STIndex *old=d->old;
+    const size_t nodes=(size_t)old->count*sizeof(STNode),names=old->used;
+    uint32_t *nr=calloc((nodes+MERGE_BLOCK-1)/MERGE_BLOCK,sizeof(*nr));
+    uint32_t *sr=calloc((names+MERGE_BLOCK-1)/MERGE_BLOCK,sizeof(*sr));
+    bool ok=true;
+    for(unsigned pass=0;pass<2 && ok;pass++){
+        for(uint32_t i=0;i<d->runCount;i++){
+            ReuseRun r=d->runs[i];
+            if(pass){
+                if(i%256==0 && d->progress && !d->progress(d->ctx,d->stats->visited,"Reusing unchanged folders")){
+                    d->stats->status=ST_INTERRUPTED;ok=false;break;
+                }
+                copy_run(s,old,r);
+            }
+            account_blocks(old->nodes,nodes,nr,r.first*sizeof(STNode),r.count*sizeof(STNode),pass);
+            account_blocks(old->names,names,sr,r.name,r.length,pass);
+        }
+    }
+    free(nr);free(sr);
+    return ok;
+}
 static void reuse_branch(STIndex *s,uint32_t old,uint32_t parent){
     Delta *d=s->delta;
     STIndex *base=d->old;
@@ -132,15 +200,20 @@ static void reuse_branch(STIndex *s,uint32_t old,uint32_t parent){
     const uint32_t count=n->end-old;
     uint32_t length=(n->end<base->count?base->nodes[n->end].offset:base->used)-n->offset;
     if(!reserve(s,s->count+count,s->used+length)){s->stop=true;return;}
-    memcpy(s->names+s->used,base->names+n->offset,length);
-    uint32_t shift=s->count-old,offset=s->used-n->offset;
-    for(uint32_t j=old;j<n->end;j++){
-        STNode v=base->nodes[j];
-        v.parent=(j==old)?parent:v.parent+shift;
-        v.end+=shift;v.offset+=offset;
-        s->origin[s->count]=base->origin?base->origin[j]:j;
-        s->nodes[s->count++]=v;
-    }
+    ReuseRun run={old,s->count,count,n->offset,s->used,length,parent};
+    if(base->privateMerge && base->mapped && count>=64 && MERGE_BLOCK%getpagesize()==0){
+        // Bound the overlap even when a single unchanged subtree is huge.
+        for(uint32_t j=old;j<n->end;){
+            uint32_t limit=n->end-j>4096 ? j+4096:n->end;
+            uint32_t offset=base->nodes[j].offset;
+            uint32_t end=limit<base->count ? base->nodes[limit].offset:base->used;
+            ReuseRun part={j,s->count+(j-old),limit-j,offset,s->used+(offset-n->offset),
+                           end-offset,j==old?parent:base->nodes[j].parent+(s->count-old)};
+            if(!plan_run(d,part)){s->stop=true;return;}
+            j=limit;
+        }
+    }else copy_run(s,base,run);
+    s->count+=count;
     memset(d->marks+old,REUSED,count);
     s->used+=length;
     d->stats->reused+=count;

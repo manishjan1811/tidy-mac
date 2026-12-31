@@ -248,7 +248,7 @@ struct MainView:View {
         if LoginWindow.shared.waiting,let model { LoginWindow.shared.reveal(model);return false }
         return true
     }
-    func applicationWillTerminate(_ notification:Notification) {TrafficMeter.shared.shutdown();MemoryMonitor.shared.shutdown()}
+    func applicationWillTerminate(_ notification:Notification) {TrafficMeter.shared.shutdown()}
     private var waiting=false
     func applicationShouldTerminate(_ sender:NSApplication)->NSApplication.TerminateReply {
         guard let model else{return .terminateNow}

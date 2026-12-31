@@ -21,38 +21,56 @@ struct MemoryStats {
 struct MemoryApp:Identifiable {
     let id:pid_t
     let name:String
-    let launch:Date?
+    let start:UInt64
     let url:URL?
     let bundle:String?
     let bytes:UInt64
     let hidden:Bool
     let active:Bool
+    let accessory:Bool
 
     init?(_ app:NSRunningApplication) {
-        guard app.activationPolicy == .regular,!app.isTerminated else{return nil}
+        guard app.activationPolicy == .regular || app.activationPolicy == .accessory,
+              !app.isTerminated else{return nil}
         let pid=app.processIdentifier
+        let stamp=tidy_process_start(pid)
         let usage=tidy_footprint(pid)
-        guard usage>0 else{return nil}
+        guard usage>0,stamp != 0,stamp==tidy_process_start(pid) else{return nil}
         id=pid;name=app.localizedName ?? "Application"
         url=app.bundleURL?.resolvingSymlinksInPath()
-        launch=app.launchDate;bundle=app.bundleIdentifier
+        start=stamp;bundle=app.bundleIdentifier
         bytes=usage;hidden=app.isHidden;active=app.isActive
+        accessory=app.activationPolicy == .accessory
     }
-    static func eligible(_ pid:pid_t,_ identifier:String?,_ path:String?,_ launch:Date?,active:Bool)->Bool {
-        guard !active,pid>1,pid != getpid(),launch != nil,let identifier,!identifier.isEmpty,
-              identifier != "local.manish.Tidy",!identifier.hasPrefix("com.apple."),
-              let path,path.hasSuffix(".app"),!path.contains("/Contents/"),
-              path.hasPrefix("/Applications/") || path.hasPrefix(home+"/Applications/") else{return false}
-        return true
+
+    static func blocked(_ pid:pid_t,_ identifier:String?,_ path:String?,_ start:UInt64,active:Bool,accessory:Bool)->String? {
+        guard pid>1,pid != getpid(),identifier != "local.manish.Tidy" else{return "Tidy or system process"}
+        guard let identifier,!identifier.isEmpty,let path,path.hasSuffix(".app"),start>0 else{return "Unverified app identity"}
+        if identifier=="com.apple.finder" {return "Finder manages the desktop"}
+        if identifier=="com.apple.systempreferences" || identifier=="com.apple.SystemSettings" {return "System Settings is protected"}
+        if path.contains("/Contents/") || path.contains("/Helpers/") || path.contains("/Library/LoginItems/") {return "Helper · quit the parent app"}
+        if path.hasPrefix("/System/Applications/") {
+            guard !accessory,identifier.hasPrefix("com.apple.") else{return "System service"}
+        } else if path.hasPrefix("/System/") || path.hasPrefix("/usr/") || path.hasPrefix("/Library/") || path.hasPrefix("/private/") {
+            return "System-managed location"
+        } else if accessory && identifier.hasPrefix("com.apple.") {return "macOS background service"}
+        if active {return "Active at scan · rescan in Tidy"}
+        return nil
     }
-    var canQuit:Bool {Self.eligible(id,bundle,url?.path,launch,active:active)}
+    var reason:String? {Self.blocked(id,bundle,url?.path,start,active:active,accessory:accessory)}
     func current()->NSRunningApplication? {
-        guard canQuit,let app=NSRunningApplication(processIdentifier:id),
-              app.activationPolicy == .regular,!app.isTerminated,!app.isActive,
-              app.launchDate==launch,app.bundleIdentifier==bundle,
-              app.bundleURL?.resolvingSymlinksInPath()==url,tidy_footprint(id)>0 else{return nil}
+        guard reason==nil,let app=NSRunningApplication(processIdentifier:id),
+              !app.isTerminated,!app.isActive,
+              app.activationPolicy == (accessory ? .accessory:.regular),
+              app.bundleIdentifier==bundle,app.bundleURL?.resolvingSymlinksInPath()==url,
+              start==tidy_process_start(id) else{return nil}
         return app
     }
+}
+
+struct MemoryAction {
+    let app:MemoryApp
+    let force:Bool
 }
 
 @MainActor final class MemoryMonitor:ObservableObject {
@@ -63,75 +81,40 @@ struct MemoryApp:Identifiable {
     @Published private(set) var samples=[Int]()
     @Published private(set) var updated:Date?
     @Published var query=""
-    @Published var pendingApp:MemoryApp?
+    @Published var pending:MemoryAction?
     @Published var confirmRelease=false
     @Published var notice=""
     @Published var showAll=false
-    private var viewers=Set<UUID>()
-    private var menu=false
-    private var timer:Timer?
-    private var inactive=false
-    private var ticks=0
-    private var tokens=[NSObjectProtocol]()
-    private let center=NSWorkspace.shared.notificationCenter
-    private var listening:Bool { menu || !viewers.isEmpty }
-    var sampling:Bool { timer != nil }
-    private init() {
-        for (event,paused) in [(NSWorkspace.screensDidSleepNotification,true),(NSWorkspace.screensDidWakeNotification,false)] {
-            tokens.append(center.addObserver(forName:event,object:nil,queue:.main){[weak self] _ in
-                Task { @MainActor in self?.inactive=paused;self?.configure() }
-            })
-        }
-    }
-    func menuEnabled(_ flag:Bool) {
-        guard flag != menu else{return}
-        menu=flag;configure()
-    }
-    func show(_ token:UUID,_ visible:Bool) {
-        if visible {viewers.insert(token)} else {viewers.remove(token)}
-        configure()
-    }
-    func shutdown() {timer?.invalidate();timer=nil}
-    private func configure(){
-        shutdown()
-        if viewers.isEmpty {apps=[];samples=[]}
-        guard !inactive,listening else{return}
-        refresh()
-        let seconds:TimeInterval=viewers.isEmpty ? 5:2
-        let t=Timer(timeInterval:seconds,repeats:true){ [weak self] _ in
-            Task { @MainActor in
-                guard let self,self.listening,!self.inactive else{return}
-                self.ticks+=1
-                self.refresh(includeApps:self.ticks%3==0)
-            }
-        }
-        t.tolerance=seconds*0.1
-        RunLoop.main.add(t,forMode:.common)
-        timer=t
-    }
-    func refresh(includeApps:Bool=true) {
-        let new=MemoryStats.read()
-        let detailed = !viewers.isEmpty
-        if detailed || new?.percent != stats?.percent {stats=new}
-        guard detailed else{return}
+    private init() {}
+
+    // No polling, background wakeups or implicit scans on window activation.
+    func scan() {
+        guard pending==nil,!confirmRelease else{return}
+        notice=""
+        stats=MemoryStats.read()
         own=tidy_footprint(getpid())
-        updated=Date()
-        if let new {
-            samples.append(new.percent)
+        if let stats {
+            samples.append(stats.percent)
             if samples.count>30 {samples.removeFirst(samples.count-30)}
         }
-        if includeApps && !AccessStatus.fixture {
-            apps=NSWorkspace.shared.runningApplications.compactMap(MemoryApp.init).sorted{$0.bytes>$1.bytes}
-        }
+        apps=AccessStatus.fixture ? [] : NSWorkspace.shared.runningApplications.compactMap(MemoryApp.init).sorted{$0.bytes>$1.bytes}
+        updated=Date()
     }
-    func quit(_ choice:MemoryApp) {
-        guard let app=choice.current() else {notice="App changed or no longer eligible. Refresh the list."; refresh();return}
-        guard app.terminate() else {notice="Quit was declined. Save your work and use the app’s Quit menu.";return}
-        notice="Quit requested. Check \(choice.name) for a save prompt."
+
+    func perform(_ request:MemoryAction) {
+        let choice=request.app
+        guard let app=choice.current() else {notice="App changed or no longer eligible. Scan RAM again.";return}
+        let accepted=request.force ? app.forceTerminate():app.terminate()
+        guard accepted else {notice="macOS declined the request for \(choice.name).";return}
+        let stamp=updated
+        notice=request.force ? "Force quit requested for \(choice.name)." : "Quit requested. Check \(choice.name) for a save prompt."
         Task { @MainActor in
             try? await Task.sleep(for:.seconds(2))
-            if app.isTerminated {self.notice="\(choice.name) closed."}
-            self.refresh()
+            guard self.updated==stamp else{return}
+            if app.isTerminated {
+                self.apps.removeAll{$0.id==choice.id && $0.start==choice.start}
+                self.notice="\(choice.name) closed. Scan RAM again for updated totals."
+            } else if request.force {self.notice="\(choice.name) is still running. Check Activity Monitor."}
         }
     }
 }

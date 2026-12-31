@@ -15,7 +15,7 @@ struct MeterSettings:View {
         VStack(alignment:.leading,spacing:14) {
             Label("Menu bar",systemImage:"menubar.rectangle").font(.title3.bold())
             row("Free space on this Mac","internaldrive",.purple,$options.storage)
-            row("RAM in use","memorychip",.orange,$options.ram)
+            row("Last RAM scan","memorychip",.orange,$options.ram)
             row("Download","arrow.down.circle.fill",.teal,$options.download)
             row("Upload","arrow.up.circle.fill",.blue,$options.upload)
             Text("Each speed uses KB or MB per second. The menu bar keeps a fixed space for each reading.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
@@ -40,7 +40,7 @@ struct TidySettings:View {
                 Divider()
                 MeterSettings()
                 Divider()
-                Text("Free space refreshes every minute. Network speed updates about once a second without sending test traffic.").foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                Text("RAM changes only when you choose Scan RAM. Free space updates every minute and traffic every second.").foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                 Text("Close the window to keep meters running. Quit Tidy to stop.").foregroundStyle(.secondary)
             }.padding(24).frame(width:560).tabItem {Label("Menu Bar",systemImage:"menubar.rectangle")}
         }.frame(width:580,height:540)
@@ -49,10 +49,8 @@ struct TidySettings:View {
 
 // A hidden tool window should not keep sampling if the menu meter is off.
 struct MeterVisibility:NSViewRepresentable {
-    var memory=false
     final class Probe:NSView {
         let token=UUID()
-        var memory=false
         private var active=false
         override func viewDidMoveToWindow() {
             NotificationCenter.default.removeObserver(self)
@@ -69,10 +67,10 @@ struct MeterVisibility:NSViewRepresentable {
         func setVisible(_ visible:Bool) {
             guard active != visible else {return}
             active=visible
-            if memory {MemoryMonitor.shared.show(token,visible)} else {TrafficMeter.shared.show(token,visible:visible)}
+            TrafficMeter.shared.show(token,visible:visible)
         }
     }
-    func makeNSView(context:Context)->Probe { let p=Probe();p.memory=memory;return p }
+    func makeNSView(context:Context)->Probe { Probe() }
     func updateNSView(_ view:Probe,context:Context) {}
     static func dismantleNSView(_ view:Probe,coordinator:()) {
         NotificationCenter.default.removeObserver(view)

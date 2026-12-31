@@ -575,9 +575,8 @@ extension StateModel {
         let prior=same ? analysis:nil
         let full = !incremental
         DispatchQueue.global(qos:.utility).async{
-            let previous=full ? nil : base ?? slot?.read(c)
             var reason=""
-            let result=Storage.measure(dataRoot,base:previous,control:c,force:full,scheduled:true){reason=$0}
+            let result=Storage.measure(dataRoot,base:base,control:c,force:full,scheduled:true,diskBase:slot){reason=$0}
             let failure=reason
             let measured=result.flatMap{update -> Insights? in
                 if c.cancelled {return nil}

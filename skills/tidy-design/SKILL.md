@@ -233,5 +233,12 @@ The reference inspection used Scan, navigation, Review, sort and filter menus, d
 ## Mac 7.5 · Memory
 
 - Give RAM usage a scan-independent tool, menu route and optional percentage badge. Display pressure alongside usage and distinguish estimates, cache, compressed RAM, wired memory and disk swap. Explain that a high percentage alone does not imply pressure. Keep main-process footprints separate from system totals.
-- Maintain existing fixed-width menu badges and a one-second network cadence. The RAM badge needs only system counters. Stop the running-app list and history when the tool is not visible. Revalidate application identity before any user-confirmed normal quit. Never force-quit, purge the system or touch user files.
+- Maintain existing fixed-width menu badges and a one-second network cadence. As of 7.6 the RAM badge uses the last explicit scan. Do not poll while visible or in the background. Revalidate application identity before any user-confirmed normal quit. Follow the 7.6 confirmation and eligibility rules below. Never purge system memory or delete user files.
 - Test manual and idle release with an isolated saved scan, active selections and stale data. Preserve a matching on-disk snapshot, file protections and review lists. Compare footprint, CPU and energy separately for hidden-window, login-only and restore workloads. Never claim an app-specific battery percentage from system discharge.
+
+
+## Mac 7.6 · Manual RAM snapshots and PID controls
+
+- One deliberate Scan RAM action produces one timestamped snapshot. After launch show an invitation to scan, a dash for missing data and the last scan time in the menu. Do not start polling from a view, menu toggle, wake, search or window activation. Keep the network cadence independent.
+- Offer Quit and Force Quit as distinct actions on eligible, same-user application identities. Show the PID, application name, resolved path and lost-work risk in confirmation. Match the kernel start timestamp and identity again. A declined Quit never triggers a force action. Explain disabled rows. Only use throwaway applications for action testing.
+- Profile scheduled refresh with matched event inputs, including dense changes and cold and warm indexes. Report peak footprint, CPU time, wall time and high-CPU duration separately. Require matching metadata and names, cancellation and hard-link checks. Distinguish synthetic replay from live scans.

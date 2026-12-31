@@ -39,7 +39,7 @@ struct MenuBridge:ViewModifier {
         model=m
         subscriptions.removeAll()
         options.objectWillChange.sink { [weak self] in self?.schedule() }.store(in:&subscriptions)
-        MemoryMonitor.shared.$stats.map{$0?.percent}.removeDuplicates().sink { [weak self] _ in
+        MemoryMonitor.shared.$updated.sink { [weak self] _ in
             if self?.options.ram==true {self?.schedule()}
         }.store(in:&subscriptions)
         options.meter.$current.removeDuplicates().sink { [weak self] _ in
@@ -58,7 +58,6 @@ struct MenuBridge:ViewModifier {
     }
     private func refresh() {
         guard let m=model else {return}
-        MemoryMonitor.shared.menuEnabled(options.ram)
         guard options.visible else {
             item?.isVisible=false
             actions=[]
@@ -85,7 +84,9 @@ struct MenuBridge:ViewModifier {
         if options.ram {
             let percent=MemoryMonitor.shared.stats?.percent
             cells.append(.ram(percent))
-            detail.append(percent.map{"RAM used · \($0)%"} ?? "RAM unavailable")
+            if let percent,let stamp=MemoryMonitor.shared.updated {
+                detail.append("RAM at "+stamp.formatted(date:.abbreviated,time:.standard)+" · \(percent)%")
+            } else {detail.append("RAM · Select Scan RAM for a reading")}
         }
         let meter=options.meter
         if options.network {detail.append(meter.link?.label ?? meter.state)}
@@ -145,6 +146,8 @@ struct MenuBridge:ViewModifier {
         menu.addItem(.separator())
         route("Open Tidy",.home)
         route("Network speed",.networkSpeed)
+        add("Scan RAM") { MemoryMonitor.shared.scan() }
+        if let date=MemoryMonitor.shared.updated {add("RAM snapshot · "+date.formatted(date:.abbreviated,time:.standard))}
         route("RAM usage",.memory)
         route("Saved scans",.recent)
         route("Review list",.review)
@@ -158,7 +161,7 @@ struct MenuBridge:ViewModifier {
         }
         menu.addItem(.separator())
         add("Show free space",checked:options.storage) { [weak self] in self?.options.storage.toggle() }
-        add("Show RAM usage",checked:options.ram) { [weak self] in self?.options.ram.toggle() }
+        add("Show last RAM scan",checked:options.ram) { [weak self] in self?.options.ram.toggle() }
         add("Show download",checked:options.download) { [weak self] in self?.options.download.toggle() }
         add("Show upload",checked:options.upload) { [weak self] in self?.options.upload.toggle() }
         add("Settings…") { [weak self] in NSApp.activate(ignoringOtherApps:true);self?.settings?() }
