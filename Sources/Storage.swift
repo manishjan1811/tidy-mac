@@ -73,7 +73,7 @@ enum Page: String, CaseIterable {
     case home="Mac overview", clean="Cleanup", safety="File protection", changes="Storage growth", apps="Applications", media="Your files", lens="Disk overview", cloud="Cloud files"
     case hidden="Hidden items", tools="All tools", activity="Activity", guarded="Protection", review="Review list"
     case installed="Application bundles", containers="App data", shared="Shared containers", cloudRoots="Synced folders", localFiles="Local cloud copies", online="Online-only items", sync="Sync activity"
-    case processes="Processes", networkSpeed="Network speed"
+    case processes="Processes", networkSpeed="Network speed", memory="RAM usage"
     case growth="Growth", monitor="Monitoring", map="Storage map", copies="Duplicates", renders="Editing files", remnants="App leftovers", snapshots="Snapshots"
     case dashboard="Overview", folder="Explorer", users="Users", types="Categories", big="Largest files", ideas="Cleanup ideas", ai="Codex & AI", temp="Cache & temp", dev="Developer", bin="Trash", gaps="Scan coverage"
     var icon: String {
@@ -95,6 +95,7 @@ enum Page: String, CaseIterable {
         case .processes:return "cpu"
         case .growth:return "chart.line.uptrend.xyaxis"
         case .monitor:return "waveform.path.ecg"
+        case .memory:return "memorychip"
         case .networkSpeed:return "wifi"
         case .map:return "square.grid.3x3.fill"
         case .copies:return "doc.on.doc"

@@ -44,6 +44,7 @@ final class StateModel: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline:.now()+4,execute:expiry)
     }
     func stopForQuit(){
+        releaseWork?.cancel();releaseWork=nil
         timer?.invalidate();timer=nil
         watch.stopForQuit()
         scanControl?.stop();restoreControl?.stop();queryControl?.stop()
@@ -106,8 +107,11 @@ final class StateModel: ObservableObject {
     @Published var savedSort="Recent"
     var anchor:Int?
     var searchWork:DispatchWorkItem?
+    @Published var parkedScope:String?
+    var releaseWork:DispatchWorkItem?
     @Published var storage:Storage? {
         didSet {
+            if storage != nil {parkedScope=nil}
             if oldValue !== storage {
                 clearReviewState()
             }
@@ -438,6 +442,7 @@ final class StateModel: ObservableObject {
         queryControl?.stop();queryControl=nil
         if remember && request != req {trail.append(req);if trail.count>120 {trail.removeFirst()}}
         req=request;typed=req.search;offset=0;rows=[];busy=false
+        if request.page.isHero || request.page.needsIndex { resumeReleasedScan() }
         guard let storage, request.page.needsIndex && ![Page.dashboard,.map,.copies].contains(request.page), !(request.page == .types && request.kind==nil) else{return}
         var custom:[Int]?
         switch request.page {
@@ -550,8 +555,10 @@ extension StateModel {
     }
     func tick(){
         watch.checkLegacy()
-        disk=Drive(disk.path,disk.name)
-        free=Drive(dataRoot,"Mac").free
+        let next=Drive(disk.path,disk.name)
+        if disk.total != next.total || disk.free != next.free {disk=next}
+        let nextFree=next.path==dataRoot ? next.free : Drive(dataRoot,"Mac").free
+        if nextFree != free {free=nextFree}
         checkSpace()
         if ProcessInfo.processInfo.isLowPowerModeEnabled && (UserDefaults.standard.object(forKey:"pauseOnLowPower") as? Bool ?? true) {return}
         let prev=max(history.last?.date ?? .distantPast,lastAttempt)

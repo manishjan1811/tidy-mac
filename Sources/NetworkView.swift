@@ -15,6 +15,7 @@ struct MeterSettings:View {
         VStack(alignment:.leading,spacing:14) {
             Label("Menu bar",systemImage:"menubar.rectangle").font(.title3.bold())
             row("Free space on this Mac","internaldrive",.purple,$options.storage)
+            row("RAM in use","memorychip",.orange,$options.ram)
             row("Download","arrow.down.circle.fill",.teal,$options.download)
             row("Upload","arrow.up.circle.fill",.blue,$options.upload)
             Text("Each speed uses KB or MB per second. The menu bar keeps a fixed space for each reading.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
@@ -47,9 +48,11 @@ struct TidySettings:View {
 }
 
 // A hidden tool window should not keep sampling if the menu meter is off.
-private struct MeterVisibility:NSViewRepresentable {
+struct MeterVisibility:NSViewRepresentable {
+    var memory=false
     final class Probe:NSView {
         let token=UUID()
+        var memory=false
         private var active=false
         override func viewDidMoveToWindow() {
             NotificationCenter.default.removeObserver(self)
@@ -66,10 +69,10 @@ private struct MeterVisibility:NSViewRepresentable {
         func setVisible(_ visible:Bool) {
             guard active != visible else {return}
             active=visible
-            TrafficMeter.shared.show(token,visible:visible)
+            if memory {MemoryMonitor.shared.show(token,visible)} else {TrafficMeter.shared.show(token,visible:visible)}
         }
     }
-    func makeNSView(context:Context)->Probe { Probe() }
+    func makeNSView(context:Context)->Probe { let p=Probe();p.memory=memory;return p }
     func updateNSView(_ view:Probe,context:Context) {}
     static func dismantleNSView(_ view:Probe,coordinator:()) {
         NotificationCenter.default.removeObserver(view)

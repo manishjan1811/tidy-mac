@@ -184,11 +184,12 @@ private final class MotionWindow:NSWindow {
                 precondition(ActionAnchor.needsInset(frame:panel,visible:CGRect(x:0,y:60,width:1800,height:1100),fullScreen:false))
             }
         }
-        precondition(ToolCatalog.items.count==31 && Set(ToolCatalog.items).count==31)
+        precondition(ToolCatalog.items.count==32 && Set(ToolCatalog.items).count==32)
         precondition(ToolCatalog.search("   ")==ToolCatalog.items)
         precondition(ToolCatalog.search(" CoDEx ").contains(.ai))
         precondition(ToolCatalog.search("Monitoring").contains(.monitor))
         precondition(ToolCatalog.search("wifi").contains(.networkSpeed))
+        precondition(ToolCatalog.search("ram").contains(.memory) && !Page.memory.needsIndex && !Page.memory.hasRows)
         precondition(!Page.networkSpeed.needsIndex && !Page.networkSpeed.hasRows)
         precondition(ToolCatalog.search("unmatched search string").isEmpty)
         precondition(ToolCatalog.status(.big,m)=="Scan needed")
@@ -229,7 +230,7 @@ private final class MotionWindow:NSWindow {
         precondition(ToolCatalog.status(.folder,m)==countText(s.files)+" files")
         precondition(ToolCatalog.status(.temp,m)==size(s.categories[1].bytes+s.categories[2].bytes+s.categories[3].bytes))
         precondition(ToolCatalog.status(.dashboard,m)==size(s.nodes[0].bytes))
-        print("PASS • 31 unique tool destinations, search, missing scan, live fixture sizes and counts")
+        print("PASS • 32 unique tool destinations, search, missing scan, live fixture sizes and counts")
         precondition(overview.actionTitle=="Explore")
         print("PASS • floating and compact button geometry, five action states and restore guard")
         print("Scope:",s.count,"apps",s.apps.count,"cloud",s.cloudRoots.count,"local",s.localCloud.count,"app data",s.containers.count,"groups",s.shared.count)
@@ -318,6 +319,45 @@ private final class MotionWindow:NSWindow {
             print("ROUTE",page.rawValue,m.rows.count)
         }
         let chosen=Set(CommandLine.arguments.dropFirst())
+        if chosen.contains("memory") {
+            let system=MemoryStats.read()!
+            precondition(system.raw.total == ProcessInfo.processInfo.physicalMemory)
+            precondition(system.percent>=0 && system.percent<=100 && tidy_footprint(getpid())>0)
+            let stamp=Date()
+            precondition(!MemoryApp.eligible(getpid(),"example","/Applications/Example.app",stamp,active:false))
+            precondition(!MemoryApp.eligible(100,"com.apple.finder","/Applications/Finder.app",stamp,active:false))
+            precondition(!MemoryApp.eligible(100,"example","/System/Applications/Test.app",stamp,active:false))
+            precondition(!MemoryApp.eligible(100,"example","/Applications/Test.app",stamp,active:true))
+            let viewID=UUID()
+            MemoryMonitor.shared.show(viewID,true)
+            precondition(MemoryMonitor.shared.sampling)
+            MemoryMonitor.shared.show(viewID,false)
+            precondition(!MemoryMonitor.shared.sampling)
+            let tester=StateModel()
+            tester.timer?.invalidate()
+            tester.cacheOn=true
+            let scan=Storage(base.path,ScanControl())!
+            tester.storage=scan;tester.lastScan=stamp
+            tester.go(.memory)
+            tester.recents=[]
+            precondition(!tester.releaseScan(automatic:false))
+            try RecentIndex.save(scan,at:stamp)
+            tester.recents=RecentIndex.list()
+            tester.checked=[1]
+            precondition(!tester.releaseScan(automatic:false))
+            tester.checked=[];tester.savingIndex=true
+            precondition(!tester.releaseScan(automatic:false))
+            tester.savingIndex=false
+            precondition(!tester.releaseScan(automatic:true))
+            precondition(tester.releaseScan(automatic:false) && tester.storage==nil)
+            tester.go(.home)
+            let deadline=Date().addingTimeInterval(8)
+            while (tester.restoring || tester.enriching) && Date()<deadline {RunLoop.current.run(until:Date().addingTimeInterval(0.02))}
+            precondition(tester.storage?.count==scan.count && tester.storage?.nodes[0].bytes==scan.nodes[0].bytes)
+            tester.trail=[];tester.go(.home)
+            precondition(tester.releaseScan(automatic:true))
+            print("PASS • memory totals, protected apps, observer lifecycle, manual release, guards, restore and automatic release")
+        }
         if chosen.contains("coverage") {
             let initial=m.classic
             defer {m.classic=initial}
@@ -405,7 +445,7 @@ private final class MotionWindow:NSWindow {
                 precondition(m.managerVisible && m.compactRail && m.req.page==p)
                 if !chosen.contains("quick"){try capture("tool-"+String(describing:p))}
             }
-            print("PASS • 31 manager routes including read-only and no-result views")
+            print("PASS • 32 manager routes including read-only and no-result views")
             let temp=fm.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("TidyReview-"+UUID().uuidString)
             try fm.createDirectory(at:temp,withIntermediateDirectories:true)
             defer{try? fm.removeItem(at:temp)}
@@ -755,7 +795,7 @@ private final class MotionWindow:NSWindow {
             window.contentView=nil
             print("PASS • native panel, moved and resized window, report removal, compact fallback")
         }
-        let routes=Hub.allCases.map(\.page)+[.recent,.dashboard,.localFiles,.map,.guarded,.review,.monitor,.networkSpeed,.growth,.processes,.types,.folder,.gaps,.copies,.renders,.remnants,.users,.big,.dev,.temp,.ai,.installed,.containers,.shared,.online,.sync,.snapshots,.ideas,.bin,.hidden]
+        let routes=Hub.allCases.map(\.page)+[.recent,.dashboard,.localFiles,.map,.guarded,.review,.monitor,.memory,.networkSpeed,.growth,.processes,.types,.folder,.gaps,.copies,.renders,.remnants,.users,.big,.dev,.temp,.ai,.installed,.containers,.shared,.online,.sync,.snapshots,.ideas,.bin,.hidden]
         for page in routes {
             m.go(page)
             let end=Date().addingTimeInterval(4)

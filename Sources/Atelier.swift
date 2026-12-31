@@ -13,6 +13,7 @@ enum Atelier {
         c.countLimit=22
         return c
     }()
+    static func releaseImages(){images.removeAllObjects()}
     static func still(_ hub:Hub,thumbnail:Bool=false)->CGImage? {
         let key=(hub.rawValue+(thumbnail ? "-thumb":"")) as NSString
         if let image=images.object(forKey:key){return image}

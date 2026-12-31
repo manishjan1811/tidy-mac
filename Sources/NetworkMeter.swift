@@ -35,14 +35,24 @@ struct MeterReading {
 
     // getifaddrs exposes 32-bit byte totals on Darwin. Read the 64-bit
     // interface record instead, scoped to the selected BSD interface.
-    static func read(_ link:MeterInterface)->MeterReading? {
+    // Each timer owns one buffer on its serial queue. Retain the full precision
+    // counter and elapsed-time calculation while avoiding per-tick allocations.
+    final class Buffer: @unchecked Sendable {
+        var bytes=[UInt8](repeating:0,count:4096)
+    }
+    static func read(_ link:MeterInterface,using buffer:Buffer=Buffer())->MeterReading? {
         guard link.index > 0, if_nametoindex(link.name)==UInt32(link.index) else {return nil}
         var mib:[Int32]=[CTL_NET,PF_ROUTE,0,0,NET_RT_IFLIST2,link.index]
-        var length=0
-        guard sysctl(&mib,6,nil,&length,nil,0)==0,length>0,length<=4_194_304 else {return nil}
-        var data=[UInt8](repeating:0,count:length)
-        return data.withUnsafeMutableBytes { raw -> MeterReading? in
-            guard sysctl(&mib,6,raw.baseAddress,&length,nil,0)==0,length<=raw.count else {return nil}
+        var length=buffer.bytes.count
+        var ok=buffer.bytes.withUnsafeMutableBytes { sysctl(&mib,6,$0.baseAddress,&length,nil,0) }
+        if ok != 0 && errno == ENOMEM {
+            length=0
+            guard sysctl(&mib,6,nil,&length,nil,0)==0,length>0,length<=4_194_304 else{return nil}
+            buffer.bytes=[UInt8](repeating:0,count:length)
+            ok=buffer.bytes.withUnsafeMutableBytes { sysctl(&mib,6,$0.baseAddress,&length,nil,0) }
+        }
+        guard ok==0,length<=buffer.bytes.count else{return nil}
+        return buffer.bytes.withUnsafeBytes { raw -> MeterReading? in
             var i=0
             while length-i >= 4 {
                 let n=Int(raw.loadUnaligned(fromByteOffset:i,as:UInt16.self))
@@ -164,8 +174,9 @@ struct CapacityResult {
         state="Measuring…"
         let t=DispatchSource.makeTimerSource(queue:queue)
         t.schedule(deadline:.now(),repeating:1.0,leeway:.milliseconds(60))
+        let buffer=MeterReading.Buffer()
         t.setEventHandler { [weak self] in
-            let frame=MeterReading.read(newLink)
+            let frame=MeterReading.read(newLink,using:buffer)
             DispatchQueue.main.async {
                 guard let self,self.generation==expected else {return}
                 self.accept(frame)
@@ -217,15 +228,17 @@ struct CapacityResult {
     static let shared=MeterPreferences()
     private let defaults:UserDefaults
     let meter:TrafficMeter
+    @Published var ram:Bool {didSet {defaults.set(ram,forKey:"menuRAM75")}}
     @Published var storage:Bool {didSet {defaults.set(storage,forKey:"menuStorage73")}}
     @Published var download:Bool {didSet {defaults.set(download,forKey:"menuDownload74");meter.menu(network)}}
     @Published var upload:Bool {didSet {defaults.set(upload,forKey:"menuUpload74");meter.menu(network)}}
     var network:Bool { download || upload }
     @Published var bits:Bool {didSet {defaults.set(bits,forKey:"menuBits73")}}
-    var visible:Bool {storage || network}
+    var visible:Bool {storage || network || ram}
     init(defaults:UserDefaults = .standard, meter:TrafficMeter? = nil) {
         self.defaults=defaults
         self.meter=meter ?? .shared
+        ram=defaults.bool(forKey:"menuRAM75")
         storage=defaults.object(forKey:"menuStorage73") as? Bool ?? true
         let legacy=defaults.bool(forKey:"menuNetwork73")
         download=defaults.object(forKey:"menuDownload74") as? Bool ?? legacy

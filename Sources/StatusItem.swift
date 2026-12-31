@@ -39,6 +39,9 @@ struct MenuBridge:ViewModifier {
         model=m
         subscriptions.removeAll()
         options.objectWillChange.sink { [weak self] in self?.schedule() }.store(in:&subscriptions)
+        MemoryMonitor.shared.$stats.map{$0?.percent}.removeDuplicates().sink { [weak self] _ in
+            if self?.options.ram==true {self?.schedule()}
+        }.store(in:&subscriptions)
         options.meter.$current.removeDuplicates().sink { [weak self] _ in
             if self?.options.network == true {self?.schedule()}
         }.store(in:&subscriptions)
@@ -55,6 +58,7 @@ struct MenuBridge:ViewModifier {
     }
     private func refresh() {
         guard let m=model else {return}
+        MemoryMonitor.shared.menuEnabled(options.ram)
         guard options.visible else {
             item?.isVisible=false
             actions=[]
@@ -78,6 +82,11 @@ struct MenuBridge:ViewModifier {
             cells.append(.storage(m.free,threshold:m.warningGB))
             detail.append(size(m.free)+" free on Mac")
         }
+        if options.ram {
+            let percent=MemoryMonitor.shared.stats?.percent
+            cells.append(.ram(percent))
+            detail.append(percent.map{"RAM used · \($0)%"} ?? "RAM unavailable")
+        }
         let meter=options.meter
         if options.network {detail.append(meter.link?.label ?? meter.state)}
         if options.download {
@@ -95,8 +104,10 @@ struct MenuBridge:ViewModifier {
             lastBadges=cells
         }
         let hint=detail.joined(separator:"\n")
-        button.toolTip=hint
-        button.setAccessibilityLabel("Tidy · "+hint)
+        if button.toolTip != hint {
+            button.toolTip=hint
+            button.setAccessibilityLabel("Tidy · "+hint)
+        }
         if needsShow {item?.isVisible=true}
     }
     @objc private func invoke(_ sender:NSMenuItem) {
@@ -134,6 +145,7 @@ struct MenuBridge:ViewModifier {
         menu.addItem(.separator())
         route("Open Tidy",.home)
         route("Network speed",.networkSpeed)
+        route("RAM usage",.memory)
         route("Saved scans",.recent)
         route("Review list",.review)
         route("All tools",.tools)
@@ -146,6 +158,7 @@ struct MenuBridge:ViewModifier {
         }
         menu.addItem(.separator())
         add("Show free space",checked:options.storage) { [weak self] in self?.options.storage.toggle() }
+        add("Show RAM usage",checked:options.ram) { [weak self] in self?.options.ram.toggle() }
         add("Show download",checked:options.download) { [weak self] in self?.options.download.toggle() }
         add("Show upload",checked:options.upload) { [weak self] in self?.options.upload.toggle() }
         add("Settings…") { [weak self] in NSApp.activate(ignoringOtherApps:true);self?.settings?() }

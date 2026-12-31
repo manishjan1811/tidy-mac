@@ -3,7 +3,7 @@ import AppKit
 // Values and unit labels have separate, right-aligned columns. Each enabled
 // direction owns exactly one slot regardless of idle, offline or busy state.
 struct MeterBadge: Equatable {
-    enum Kind { case disk, low, down, up }
+    enum Kind:CaseIterable { case disk, low, down, up, ram }
     let kind:Kind
     let number:String
     let unit:String
@@ -11,6 +11,9 @@ struct MeterBadge: Equatable {
     var width:CGFloat { kind == .disk || kind == .low ? 81:70 }
     static func width(_ cells:[Self])->CGFloat {
         cells.reduce(CGFloat.zero){$0+$1.width}+CGFloat(max(0,cells.count-1))*3
+    }
+    static func ram(_ percent:Int?)->Self {
+        Self(kind:.ram,number:percent.map{String($0)} ?? "—",unit:"%")
     }
     static func storage(_ bytes:Int64,threshold:Int)->Self {
         let gb=Double(max(0,bytes))/1e9
@@ -33,6 +36,7 @@ struct MeterBadge: Equatable {
     }
     private var tint:NSColor {
         switch kind {
+        case .ram:return NSColor(srgbRed:1,green:0.75,blue:0.46,alpha:1)
         case .disk:return NSColor(srgbRed:0.79,green:0.72,blue:1,alpha:1)
         case .low:return NSColor(srgbRed:1,green:0.73,blue:0.35,alpha:1)
         case .down:return NSColor(srgbRed:0.42,green:1,blue:0.84,alpha:1)
@@ -48,7 +52,17 @@ struct MeterBadge: Equatable {
         image.isTemplate=false
         return image
     }
-    private func paint(_ x:CGFloat) {
+    // Cache only immutable decoration. Dynamic values are drawn from the latest sample.
+    private static let backgrounds:[Kind:NSImage] = Dictionary(uniqueKeysWithValues:Kind.allCases.map { kind in
+        let cell=MeterBadge(kind:kind,number:"",unit:"")
+        let tile=NSImage(size:NSSize(width:cell.width,height:height),flipped:false) { _ in
+            cell.paintBackground(0)
+            return true
+        }
+        tile.cacheMode = .always
+        return (kind,tile)
+    })
+    private func paintBackground(_ x:CGFloat) {
         let rect=NSRect(x:x+0.5,y:0.75,width:width-1,height:18.5)
         let pill=NSBezierPath(roundedRect:rect,xRadius:7,yRadius:7)
         let base=NSColor(srgbRed:0.07,green:0.065,blue:0.13,alpha:1)
@@ -61,7 +75,15 @@ struct MeterBadge: Equatable {
         icon.lineCapStyle = .round
         icon.lineJoinStyle = .round
         icon.lineWidth=1.45
-        if kind == .disk || kind == .low {
+        if kind == .ram {
+            icon.appendRoundedRect(NSRect(x:x+6,y:6,width:10,height:8),xRadius:1.5,yRadius:1.5)
+            for offset:CGFloat in [8,11,14] {
+                for y:CGFloat in [5,14] {
+                    icon.move(to:NSPoint(x:x+offset,y:y))
+                    icon.line(to:NSPoint(x:x+offset,y:y+1))
+                }
+            }
+        } else if kind == .disk || kind == .low {
             icon.appendRoundedRect(NSRect(x:x+6,y:5.5,width:12,height:9),xRadius:2,yRadius:2)
             icon.move(to:NSPoint(x:x+6,y:9.5));icon.line(to:NSPoint(x:x+18,y:9.5))
             icon.move(to:NSPoint(x:x+14,y:7.5));icon.line(to:NSPoint(x:x+15,y:7.5))
@@ -72,6 +94,9 @@ struct MeterBadge: Equatable {
             icon.line(to:NSPoint(x:x+13.5,y:10+d))
         }
         tint.setStroke();icon.stroke()
+    }
+    private func paint(_ x:CGFloat) {
+        Self.backgrounds[kind]?.draw(in:NSRect(x:x,y:0,width:width,height:Self.height))
         func draw(_ s:String,_ f:NSFont,_ color:NSColor,_ right:CGFloat) {
             let attributes:[NSAttributedString.Key:Any]=[.font:f,.foregroundColor:color]
             let w=(s as NSString).size(withAttributes:attributes)

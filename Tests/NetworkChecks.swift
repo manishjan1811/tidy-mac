@@ -39,14 +39,15 @@ import AppKit
         precondition(options.storage && !options.network && !meter.sampling)
         options.storage=false
         precondition(!options.visible)
-        for mask in 0..<8 {
+        for mask in 0..<16 {
+            options.ram = mask & 8 != 0
             options.storage = mask & 1 != 0
             options.download = mask & 2 != 0
             options.upload = mask & 4 != 0
             precondition(options.visible == (mask != 0))
             precondition(meter.sampling == (mask & 6 != 0))
         }
-        options.storage=false;options.download=true;options.upload=false;options.bits=false
+        options.ram=false;options.storage=false;options.download=true;options.upload=false;options.bits=false
         precondition(options.visible && meter.sampling)
         let saved=MeterPreferences(defaults:defaults,meter:meter)
         precondition(saved.download && !saved.upload && !saved.bits && !saved.storage)
@@ -72,6 +73,6 @@ import AppKit
         let again=MeterPreferences(defaults:defaults,meter:meter)
         precondition(again.download && !again.upload)
         meter.shutdown()
-        print("PASS · 8 combinations, legacy migration, KB/MB boundary and stable widths")
+        print("PASS · 16 combinations, legacy migration, KB/MB boundary and stable widths")
     }
 }

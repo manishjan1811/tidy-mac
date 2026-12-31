@@ -667,7 +667,36 @@ bool st_save_patch(STIndex *s,const char *base,const char *output,const char *ro
     if(ok && rename(tmp,output)==0)return true;
     unlink(tmp);return false;
 }
+// The baseline here is private to st_load_patch. Track the last consumer of
+// each 128 KiB chunk before retiring it. Runs may be out of order or repeated.
+// Include the following row because it supplies the end of the name string.
+enum { RETIRE_CHUNK = 128 * 1024 };
+static uint32_t *snapshot_last_uses(STIndex *old,STIndex *s){
+    if(!old->mapped || RETIRE_CHUNK % getpagesize()) return NULL;
+    size_t count=(old->count*sizeof(STNode)+RETIRE_CHUNK-1)/RETIRE_CHUNK;
+    uint32_t *last=calloc(count,sizeof(*last));
+    if(!last)return NULL;
+    for(uint32_t i=0;i<s->count;i++){
+        uint32_t k=s->origin[i];
+        if(k==absent)continue;
+        size_t lo=k*sizeof(STNode), hi=lo+sizeof(STNode)-1;
+        if(k+1<old->count)hi+=sizeof(STNode);
+        last[lo/RETIRE_CHUNK]=i+1;last[hi/RETIRE_CHUNK]=i+1;
+    }
+    return last;
+}
+static void retire_rows(STIndex *old,uint32_t *last,uint32_t k,uint32_t i){
+    if(!last)return;
+    size_t lo=k*sizeof(STNode),hi=lo+sizeof(STNode)-1;
+    if(k+1<old->count)hi+=sizeof(STNode);
+    for(size_t c=lo/RETIRE_CHUNK;c<=hi/RETIRE_CHUNK;c++){
+        if(last[c]!=i+1 || (c+1)*RETIRE_CHUNK>old->count*sizeof(STNode))continue;
+        // A failed hint only changes peak usage. The final munmap still owns the mapping.
+        (void)madvise((char *)old->nodes+c*RETIRE_CHUNK,RETIRE_CHUNK,MADV_FREE_REUSABLE);
+    }
+}
 STIndex *st_load_patch(const char *base,const char *input,const char *root,int64_t *stamp){
+    uint32_t *last=NULL;
     int64_t ignored;
     STIndex *old=st_load(base,root,&ignored);
     if(!old)return NULL;
@@ -714,6 +743,7 @@ STIndex *st_load_patch(const char *base,const char *input,const char *root,int64
     }
     if(s->used!=h.used || gzread(g,&extra,1)!=0 || !gzeof(g))goto bad;
     release_names(old);
+    last=snapshot_last_uses(old,s);
     // Only the offsets and sizes are needed for the second pass. An inserted
     // name's length is bounded by the pool, never inferred from untrusted bytes.
     uint32_t offset=0;
@@ -730,6 +760,7 @@ STIndex *st_load_patch(const char *base,const char *input,const char *root,int64
             n->end=i+(n->end-k);
             uint32_t next=k+1<old->count?old->nodes[k+1].offset:old->used;
             uint32_t length=next-n->offset;
+            retire_rows(old,last,k,i);
             if(length>s->used-offset)goto bad;
             n->offset=offset;
             offset+=length;
@@ -739,9 +770,9 @@ STIndex *st_load_patch(const char *base,const char *input,const char *root,int64
         if(n->flags&ST_DIR){if(depth>500)goto bad;stack[depth++]=i;}
     }
     if(offset!=h.used || s->nodes[0].ino!=h.inode || !validate_tree(s))goto bad;
-    st_free(old);gzclose(g);*stamp=h.timestamp;return s;
+    free(last);st_free(old);gzclose(g);*stamp=h.timestamp;return s;
 bad:
-    st_free(old);st_free(s);if(g)gzclose(g);return NULL;
+    free(last);st_free(old);st_free(s);if(g)gzclose(g);return NULL;
 }
 
 void tidy_restore_rgba(void *pixels, uint32_t side) {
@@ -754,4 +785,45 @@ void tidy_restore_rgba(void *pixels, uint32_t side) {
         const Block *previous = current - columns;
         for (size_t x = 0; x < columns; ++x) current[x] ^= previous[x];
     }
+}
+
+#include <mach/mach.h>
+#include <libproc.h>
+#include <sys/sysctl.h>
+#include <sys/resource.h>
+
+bool tidy_memory(TidyMemory *out) {
+    *out=(TidyMemory){0};
+    vm_statistics64_data_t vm={0};
+    mach_msg_type_number_t count=HOST_VM_INFO64_COUNT;
+    mach_port_t host=mach_host_self();
+    kern_return_t status=host_statistics64(host,HOST_VM_INFO64,(host_info64_t)&vm,&count);
+    mach_port_deallocate(mach_task_self(),host);
+    if(status!=KERN_SUCCESS)return false;
+    size_t bytes=sizeof(out->total);
+    if(sysctlbyname("hw.memsize",&out->total,&bytes,NULL,0)||!out->total)return false;
+    uint64_t page=vm_kernel_page_size;
+    // Purgeable pages are reclaimable and must not count twice as app memory.
+    out->app=(vm.internal_page_count>vm.purgeable_count ?
+        vm.internal_page_count-vm.purgeable_count:0)*page;
+    out->wired=vm.wire_count*page;
+    out->compressed=vm.compressor_page_count*page;
+    out->cached=((uint64_t)vm.external_page_count+vm.purgeable_count)*page;
+    out->free_bytes=vm.free_count*page;
+    bytes=sizeof(out->pressure);
+    if(sysctlbyname("kern.memorystatus_vm_pressure_level",&out->pressure,&bytes,NULL,0))out->pressure=0;
+    struct xsw_usage swap={0};
+    bytes=sizeof(swap);
+    if(!sysctlbyname("vm.swapusage",&swap,&bytes,NULL,0)){
+        out->swap_used=swap.xsu_used; out->swap_total=swap.xsu_total; out->has_swap=true;
+    }
+    return true;
+}
+uint64_t tidy_footprint(int pid) {
+    if(pid<=1)return 0;
+    struct proc_bsdinfo b={0};
+    if(proc_pidinfo(pid,PROC_PIDTBSDINFO,0,&b,sizeof(b))!=sizeof(b) || b.pbi_uid!=getuid())return 0;
+    struct rusage_info_v6 usage={0};
+    if(proc_pid_rusage(pid,RUSAGE_INFO_V6,(rusage_info_t *)&usage))return 0;
+    return usage.ri_phys_footprint;
 }

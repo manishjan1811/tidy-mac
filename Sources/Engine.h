@@ -45,3 +45,12 @@ uint32_t st_recovered(const STIndex *);
 #ifdef ST_TEST
 void st_test_open_error(const char *,int,int);
 #endif
+
+// System totals only. No task ports, process arguments or application documents.
+typedef struct {
+    uint64_t total, app, wired, compressed, cached, free_bytes, swap_used, swap_total;
+    int pressure;
+    bool has_swap;
+} TidyMemory;
+bool tidy_memory(TidyMemory *);
+uint64_t tidy_footprint(int pid);

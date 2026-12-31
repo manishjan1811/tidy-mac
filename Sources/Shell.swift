@@ -89,6 +89,7 @@ struct ReportShell:View{
         else if page == .processes {ProcessView(watch:m.watch,m:m)}
         else if page == .growth {GrowthView(m:m)}
         else if page == .monitor {MonitorView(m:m)}
+        else if page == .memory {MemoryView(m:m)}
         else if page == .networkSpeed {NetworkSpeedView()}
         else if page == .snapshots {SnapshotView(m:m)}
         else if page == .sync {SyncView(m:m)}
@@ -206,11 +207,15 @@ struct MainView:View {
                     .allowsHitTesting(false).transition(.opacity)
             }
         }.animation(reduced ? nil:.easeOut(duration:0.18),value:m.moveNotice)
-        .onAppear{m.keyboard.install(m);m.offerSetup()}
+        .onAppear{m.keyboard.install(m);m.cancelRelease();m.offerSetup()}
+        .onReceive(NotificationCenter.default.publisher(for:NSApplication.didHideNotification)){_ in m.scheduleRelease()}
+        .onReceive(NotificationCenter.default.publisher(for:NSApplication.didUnhideNotification)){_ in m.cancelRelease()}
+        .onReceive(NotificationCenter.default.publisher(for:NSWindow.didMiniaturizeNotification)){_ in m.scheduleRelease()}
+        .onReceive(NotificationCenter.default.publisher(for:NSWindow.didDeminiaturizeNotification)){_ in m.cancelRelease()}
         .tidyAccessSheet(isPresented:$m.accessPresented,onDismiss:{
             m.accessStatus.afterDismiss(m)
         }){AccessSetup(model:m,status:m.accessStatus)}
-        .onDisappear{m.dismissPreview()}
+        .onDisappear{m.dismissPreview();m.scheduleRelease()}
         .onReceive(NotificationCenter.default.publisher(for:NSApplication.willResignActiveNotification)){_ in m.dismissPreview()}
         .sheet(isPresented:Binding(get:{m.selected != nil},set:{if !$0{m.selected=nil}})){
             if let i=m.selected,let s=m.storage,i<s.count {
@@ -243,7 +248,7 @@ struct MainView:View {
         if LoginWindow.shared.waiting,let model { LoginWindow.shared.reveal(model);return false }
         return true
     }
-    func applicationWillTerminate(_ notification:Notification) {TrafficMeter.shared.shutdown()}
+    func applicationWillTerminate(_ notification:Notification) {TrafficMeter.shared.shutdown();MemoryMonitor.shared.shutdown()}
     private var waiting=false
     func applicationShouldTerminate(_ sender:NSApplication)->NSApplication.TerminateReply {
         guard let model else{return .terminateNow}
@@ -280,6 +285,7 @@ struct MainView:View {
                 Button("Full scan"){model.start(model.disk.path,force:true)}.keyboardShortcut("r",modifiers:[.shift,.command]).disabled(model.accessPresented || model.running || model.selected != nil)
                 Button("Choose folder…"){model.choose()}.keyboardShortcut("o").disabled(model.accessPresented || model.running || model.selected != nil)
                 Button("Review list"){model.go(.review)}.keyboardShortcut("l").disabled(model.accessPresented || model.scanning || model.selected != nil)
+                Button("RAM usage…"){model.go(.memory)}.disabled(model.accessPresented || model.scanning || model.selected != nil)
                 Button("Network speed…"){model.go(.networkSpeed)}.disabled(model.accessPresented || model.scanning || model.selected != nil)
                 Button("Saved scans"){model.go(.recent)}.keyboardShortcut("j").disabled(model.accessPresented || model.scanning || model.selected != nil)
                 Button("Permissions & Full Disk Access…"){model.permissions()}.disabled(model.accessPresented || model.scanning || model.selected != nil)

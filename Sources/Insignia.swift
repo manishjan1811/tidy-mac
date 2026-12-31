@@ -128,6 +128,12 @@ private struct Relief:Shape {
             case .hidden:m.ring(16,16,10,4);m.line(3,3,16,6,16);m.line(3,26,16,29,16)
             case .map:m.pill(3,3,26,26,8)
             case .snapshots:m.clock();m.line(3,3,4,3,11,10,11)
+            case .memory:
+                m.pill(3,8,26,16,4)
+                for x in [CGFloat(7),13,19,25] {
+                    m.line(2.5,x,5,x,8)
+                    m.line(2.5,x,24,x,27)
+                }
             case .networkSpeed:
                 m.line(3,3,11,9,7,16,6,23,7,29,11)
                 m.line(3,7,16,12,13,16,12,20,13,25,16)
