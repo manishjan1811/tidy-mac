@@ -1,8 +1,10 @@
-# Tidy Mobile 1.0 for iPhone and iPad
+# Tidy Mobile 1.1 for iPhone and iPad
 
-**[Download Tidy.ipa](https://github.com/manishjan1811/tidy-mac/releases/download/tidy-mobile-v1.0.0/Tidy.ipa)** · [Mobile source](https://github.com/manishjan1811/tidy-mac/tree/mobile/Mobile) · [Build history](https://github.com/manishjan1811/tidy-mac/actions/workflows/mobile.yml?query=branch%3Amobile)
+**[Download Tidy.ipa](https://github.com/manishjan1811/tidy-mac/releases/download/tidy-mobile-v1.1.0/Tidy.ipa)** · [Mobile source](https://github.com/manishjan1811/tidy-mac/tree/mobile/Mobile) · [Build history](https://github.com/manishjan1811/tidy-mac/actions/workflows/mobile.yml?query=branch%3Amobile)
 
 One file supports iPhone with iOS 17 or later and iPad with iPadOS 17 or later. This is a personal testing build. It requires signing on your computer before installation. The Mac download, Tidy.dmg, is a separate app.
+
+**Anyone can download the IPA without signing in to GitHub.** Opening it in Safari or Files does not install the app. Download it on the computer that runs Sideloadly. To update a previous install, use the same Apple Account and keep the same bundle identifier. Leave the old copy installed while signing the update.
 
 ## Install with Sideloadly on a Mac
 
@@ -16,6 +18,13 @@ One file supports iPhone with iOS 17 or later and iPad with iPadOS 17 or later. 
 ### Why does the app stop opening?
 
 Free personal signing profiles expire after **7 days**. Keep the Mac available with Sideloadly's auto-refresh enabled. For wireless refresh enable **Show this device when on Wi-Fi** in Finder and keep both devices on the same network as your Mac. Check both entries in Sideloadly before the week ends. If refresh fails, reconnect by cable and sign the IPA again with the same account and bundle ID. Deleting Tidy can erase its history. [Apple account limits](https://developer.apple.com/help/account/basics/about-your-developer-account) · [Sideloadly help](https://sideloadly.io/)
+
+## Using Tidy on iPad
+
+- **Portrait** keeps a narrow navigation rail beside the main view. The space meter and artwork sit above Files and Photos. Scroll down for the last scan and Growth.
+- **Landscape** puts storage at the left and the scan shortcuts at the right when there is room. In a large results window, scroll categories separately from files. Tap a file or photo to open the full-screen preview. Use **Done** to return.
+- **Split View** uses the available window width. In a narrow window, navigation moves to the bottom. Use the horizontal filter row to find Folders, Duplicates and Selected.
+- **Selection** starts with **Select** and the circles next to each item. Tap the selected count to check the full set before using Share or Remove. The lock controls protection.
 
 ## First scan
 

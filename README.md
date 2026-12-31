@@ -1,14 +1,22 @@
-# Tidy Mobile · iPhone & iPad
+# Tidy Mobile 1.1 · iPhone & iPad
 
-**[Download Tidy.ipa](https://github.com/manishjan1811/tidy-mac/releases/download/tidy-mobile-v1.0.0/Tidy.ipa)** · [Install with Sideloadly](Docs/Mobile-Install.md) · [Source](Mobile) · [Mac version](https://github.com/manishjan1811/tidy-mac/tree/main)
+**[Download Tidy.ipa](https://github.com/manishjan1811/tidy-mac/releases/download/tidy-mobile-v1.1.0/Tidy.ipa)** · [Install with Sideloadly](Docs/Mobile-Install.md) · [Source](Mobile) · [Mac version](https://github.com/manishjan1811/tidy-mac/tree/main)
 
-The mobile branch contains the first native iOS and iPadOS 17+ version. Sign the IPA with your own account using Sideloadly on your computer. Free personal profiles last seven days. Reconnect both devices before expiry to refresh their signatures.
+The same public download works on iPhone and iPad running iOS or iPadOS 17 or later. Sign the IPA with your own account using Sideloadly on your computer. Free personal profiles last seven days. Reconnect both devices before expiry to refresh their signatures.
 
 | iPhone | iPad |
 |:---:|:---:|
 | <img src="Docs/Mobile/iPhone.png" alt="iPhone overview with device capacity, folder and photo scans" width="240"> | <img src="Docs/Mobile/iPad.png" alt="iPad overview with sidebar and recent scans" width="420"> |
 
-The screenshots show simulator storage values. Choose a folder or allow selected photos to get started. File scans are read-only. Confirmed photo removal can sync through iCloud Photos. Mobile cannot clear other apps' system data.
+### iPad in landscape
+
+<img src="Docs/Mobile/iPad-Landscape.png" alt="Landscape dashboard with the storage meter beside scan and history shortcuts" width="900">
+
+### Reviewing files
+
+<img src="Docs/Mobile/iPad-FileResults.png" alt="Wide iPad file results with categories, filters and a selection toolbar" width="900">
+
+The screenshots show simulator storage values and sample files. Landscape uses a native SwiftUI view sized for a 1376 × 1032 iPad. Live device rotation remains unverified. Choose a folder or allow selected photos to get started. File scans are read-only. Confirmed photo removal can sync through iCloud Photos. Mobile cannot clear other apps' system data.
 
 ---
 
@@ -28,7 +36,7 @@ You can do this in Finder. No Terminal, Xcode or Blender is needed.
 
 ### 1. Download the installer
 
-1. Sign in to GitHub with an account that has access to this private repository.
+1. Choose the Mac download above. Public downloads do not require a GitHub account.
 2. Click **[Download Tidy.dmg](https://github.com/manishjan1811/tidy-mac/releases/download/tidy-7.2.1/Tidy.dmg)**. On the release page, the same file is under **Assets**. The source code ZIP and the checksum file are for developers and verification.
 3. Open **Finder → Downloads** and double-click **Tidy.dmg**. Wait for the **Tidy 7.2.1** window. If only a disk appears, click **Tidy 7.2.1** under **Locations** in Finder.
 
@@ -42,7 +50,7 @@ Press and hold the **Tidy icon on the left**, move it onto the **blue Applicatio
 
 1. In the Finder sidebar, click the eject symbol **⏏** beside **Tidy 7.2.1**. Your installed app stays on your Mac.
 2. In Finder press **⇧⌘A** (Shift + Command + A) to open Applications. Double-click **Tidy** there. On later visits you can press **⌘Space**, type **Tidy** and press Return.
-3. If you see a security warning, pause and read [macOS verification warnings](#macos-verification-warnings). This private build is signed locally and has no Apple notarization.
+3. If you see a security warning, pause and read [macOS verification warnings](#macos-verification-warnings). This build is signed locally and has no Apple notarization.
 
 ### 4. Choose what Tidy can read
 
@@ -73,7 +81,7 @@ On **Set up Tidy**, choose **Continue for now** to start with current access. To
 
 This 7.2.1 build uses an ad hoc signature. Apple has not verified the publisher or notarized the app. A downloaded copy can be blocked on first open.
 
-- If macOS only says it cannot verify the developer, first confirm you downloaded the file from this private release and trust its source. If you decide to proceed, follow [Apple’s instructions for opening a trusted app](https://support.apple.com/en-us/102445) under **System Settings → Privacy & Security → Open Anyway**, if offered.
+- If macOS only says it cannot verify the developer, first confirm you downloaded the file from this project's release and trust its source. If you decide to proceed, follow [Apple’s instructions for opening a trusted app](https://support.apple.com/en-us/102445) under **System Settings → Privacy & Security → Open Anyway**, if offered.
 - If macOS reports damage or malware, the checksum differs, or you are unsure of the source, stop. Do not disable Mac security features. For a managed Mac, ask your administrator.
 
 ### Updating an older copy
@@ -84,7 +92,7 @@ Finish active work and quit Tidy with **⌘Q**. In Finder, locate the folder con
 
 | What you see | What to do |
 |---|---|
-| GitHub shows 404 or asks you to sign in | Use the GitHub account with access to this private repo. Open the [release page](https://github.com/manishjan1811/tidy-mac/releases/tag/tidy-7.2.1) and expand **Assets**. |
+| GitHub shows 404 or asks you to sign in | Make sure the address starts with github.com/manishjan1811/tidy-mac. Open the [release page](https://github.com/manishjan1811/tidy-mac/releases/tag/tidy-7.2.1) and expand **Assets**. |
 | A folder full of code | Download **Tidy.dmg** from Assets. You can leave the code folder alone. |
 | The installer appears every time | Eject the disk and open the copy in Applications. After a successful launch you can remove the downloaded DMG. |
 | A scan still shows restricted locations | Check **Protection → Scan coverage**. A saved scan can show old gaps. Run a fresh full scan after changing access. Some system locations remain restricted. |
@@ -187,7 +195,7 @@ Mac overview, Cleanup, Protection, Growth, Applications, Files, Storage map and 
 
 Pause waits at worker checkpoints. Resume continues that job. Stop asks whether to discard it and keeps the prior completed index. Retry begins a new attempt. The arc is indeterminate during traversal and measures the current pass during indexing or analysis. Growth uses Mac data history, even while viewing a smaller location. Protection shows access gaps and workspace safeguards. Cloud data is limited to local metadata. Exact duplicates still require a separate file comparison.
 
-### Private release archive
+### Rebuild the release archive
 
 For maintainers, run `./make-dmg.sh` from a clean checkout on a Mac with Command Line Tools and an interactive Finder session. Allow Finder automation for the layout if prompted. Eject any existing Tidy installer first. The script packages the verified release ZIP, checks the bundle version and signature, mounts the compressed DMG, tests a copy, compares its contents and writes `Tidy.dmg` and `Tidy.dmg.sha256`. Upload both files as release assets. Rebuilding the disk image can change its checksum. This script does not notarize the app.
 

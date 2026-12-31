@@ -1,19 +1,35 @@
 ---
 name: tidy-design
-description: Design and implement Tidy’s native Mac interface, including its permission sheet, Blender art, motion, scan progress, post-scan summaries, nested managers, file previews and storage map. Use for Tidy UI reviews or implementation phases in My_mac_cleanup. Skip unrelated apps.
+description: Design and implement Tidy’s native Mac, iPhone and iPad interfaces, including its permission sheet, Blender art, motion, scan progress, post-scan summaries, nested managers, file previews and storage map. Use for Tidy UI reviews or implementation phases in My_mac_cleanup. Skip unrelated apps.
 ---
 
 # Tidy design
 
 This is the working design skill for the native Tidy project. Use it when Manish says “start phase 1”, “next”, “same as CleanMyMac”, “scan ke baad” or asks to refine a Tidy screen. Resolve the skill directory to its real path. The Tidy root is two directories above it. Work in that root’s Sources, Tests, BuildTools and Art. The older SpaceTrail at the repository root and the HTML design studies are historical.
 
-Read the relevant section below and follow the requested phase. For a broad redesign, read the whole file first. Update this file in place when a live observation changes a design decision. Never save account identifiers, user filenames, message text or machine-specific storage numbers as examples. Use English or Roman Hinglish with Manish.
+For iPhone, iPad or a mobile release, use the mobile section below and the mobile branch. Only the desktop section applies to AppKit. Read the relevant section below and follow the requested phase. For a broad redesign, read the whole file first. Update this file in place when a live observation changes a design decision. Never save account identifiers, user filenames, message text or machine-specific storage numbers as examples. Use English or Roman Hinglish with Manish.
 
 ## Contract and evidence
 
 Manish wants the native reference’s visual hierarchy, proportions, visual density, 3D light and motion carried through the entire scan and review journey. Preserve Tidy’s identity and actual capabilities. Use Tidy’s editable models and artwork, local scan data, actual actions and meaningful labels. Leave promotions, upsells, vendor branding and unsupported services out of Tidy. A result count is dynamic. A visual reference supplies no cleanup consent.
 
 Evidence is from the ten supplied intro captures and the installed CleanMyMac Mac App Store build, inspected on 28 Dec 2026. “Observed” describes visible states, system accessibility titles or sampled pixels. Dimensions below are approximate logical points based on a 2400 × 1440 capture at 2×. Some transient captures contain white padding and a scaled window. Exclude padding before deriving proportions. Colour samples are illustrative JPEG RGB values. Font families, light rigs, curves and exact animation durations cannot be identified uniquely from these captures. Numerical timing specifications below are **Tidy implementation targets** except for explicitly measured intervals.
+
+## iPhone and iPad · Tidy Mobile 1.1
+
+Use the mobile branch for Mobile/App, Mobile/Tests and Mobile/build.sh. The Mac app has a separate deployment target and installer. Keep an authenticated build job separate from personal signing. Do not upload private keys or development provisioning profiles. Link the public IPA and DMG from the default README and keep the two downloads clearly labelled.
+
+### Adaptive layout
+
+- Base breakpoints on available points after window resizing, never on a named iPad model. The tablet has a 106 pt compact labelled rail for portrait, a 202 pt full sidebar for landscape windows at least 980 pt wide and a bottom bar below 650 pt wide or 460 pt high. Use the bottom bar at accessibility type sizes. Keep iPhone tabs and VoiceOver selection labels. The rail must not compete with title, search or confirmation controls.
+- Overview in portrait pairs the original Blender desktop with the capacity meter. Follow with two equal-width scan cards and recent history. Below 540 available points stack the desktop and capacity. Stack cards on very narrow screens or large accessibility text. For landscape content at least 790 pt wide, put artwork and capacity on the left, scan cards, last scan and growth on the right. Use one gradient field and preserve directional light. Avoid clipping the lowest action. Scrolling must remain available with the keyboard and large text.
+- Files and Photos start with centred content in portrait. In wide layouts pair artwork with explanatory text and the primary action. Wide results keep summary and categories in their own scrolling pane. Give search and actual entries the larger right pane. Keep filters above entries and selection actions above the safe area. Single-column results retain all actions. At a narrow 390 × 844 size the first test showed the selection tray disappearing under the navigation bar. Reserve separate vertical space for each bar. Verify that the selected count, Clear, Share or Remove, and navigation can all be seen at once. After tapping Done retain a visible checkmark on selected thumbnails. Scope, search, active folder, selection and locks must survive resizing without re-scanning. Growth adapts its column count to available width. Give the empty state a direct first scan action and a Photos route. Keep partial totals distinct.
+- Use a full-screen iPad preview with fitted content and scrollable details below in portrait or beside the preview in landscape. Preserve native playback controls, Done and Protect. The Files picker and Photos access are separate. Never show a Mac full disk access switch on iOS. Protect/Unprotect affects item selection only. Removal from Photos needs explicit review and can sync via iCloud. File review remains read-only.
+- Review fresh and populated Overview, Files, Photos, Growth, both result lists and the selection footer. Capture both orientations plus a narrow window. Use Mobile/Tests/smoke.sh on disposable simulators only. Include a preview with a disposable icon to check placement, and inspect a real photo or video only with permission. Read iPad-audit.txt to distinguish real window rotation from fixed-size UIHostingController snapshots. Rendered dimensions alone do not establish physical-device behavior. Inspect each image before release. Check real multitasking, preview playback, system pickers, keyboard, VoiceOver and Dynamic Type separately on devices where available. Record test coverage and gaps for each release, keeping user data out of fixtures.
+
+### Mobile 1.1 verification record
+
+[Workflow 52917532207](https://github.com/manishjan1811/tidy-mac/actions/runs/52917532207) passed. Inspected 19 iPad renders and one iPhone home screen. The tablet simulator supplied a 1032 × 1376 portrait window. Rotation was unavailable, so landscape used a 1376 × 1032 SwiftUI host. Both preview orientations used a local sample image in a sized host. The 390 × 844 test now shows the selection tray above the navigation bar. Both lists show checkmarks for retained items. Confirm physical rotation, provider-specific Quick Look, actual video playback and personal signing separately. Keep the layout fixture independent of provider services. No personal library was used.
 
 ## Three large implementation phases
 
