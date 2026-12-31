@@ -39,5 +39,7 @@ jobs:
         if: always()
         with:
           name: Screens
-          path: Mobile/iP*.png
+          path: |
+            Mobile/iP*.png
+            Mobile/iPad-audit.txt
           if-no-files-found: ignore

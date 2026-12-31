@@ -54,6 +54,17 @@ struct Thumb: View {
         }
     }
 }
+struct PreviewSheet: ViewModifier {
+    @Binding var row: Entry?
+    @ObservedObject var model: Library
+    func body(content:Content) -> some View {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            content.fullScreenCover(item:$row) { Detail(row:$0, model:model) }
+        } else {
+            content.sheet(item:$row) { Detail(row:$0, model:model) }
+        }
+    }
+}
 struct Detail: View {
     let row: Entry
     @ObservedObject var model: Library
@@ -64,7 +75,10 @@ struct Detail: View {
     @State private var request: PHImageRequestID?
     var body: some View {
         NavigationStack {
-            VStack(spacing:14) {
+            GeometryReader { geo in
+                let split = geo.size.width > 760 && geo.size.width > geo.size.height
+                let layout = split ? AnyLayout(HStackLayout(spacing:16)) : AnyLayout(VStackLayout(spacing:14))
+                layout {
                 Group {
                     if let url = row.url {
                         if QLPreviewController.canPreview(url as NSURL) { QuickLook(url:url) }
@@ -83,7 +97,12 @@ struct Detail: View {
                         if row.favorite { Label("Favorite · Kept",systemImage:"heart.fill") }
                         if row.url != nil { Text("Manage or remove the original in Files.").font(.caption) }
                     }.frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal)
-                }.frame(maxHeight:155)
+                }.frame(width:split ? min(320,geo.size.width*0.3):nil)
+                 .frame(maxHeight:split ? .infinity:175)
+                 .padding(.vertical,10)
+                 .background(.thinMaterial,in:RoundedRectangle(cornerRadius:20))
+                }.padding(12)
+                .frame(width:geo.size.width,height:geo.size.height)
             }.navigationTitle("Preview").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement:.cancellationAction) { Button("Done") { dismiss() } }

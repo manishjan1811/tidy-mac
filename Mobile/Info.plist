@@ -5,8 +5,8 @@
 <key>CFBundleName</key><string>Tidy</string>
 <key>CFBundleDisplayName</key><string>Tidy</string>
 <key>CFBundleExecutable</key><string>Tidy</string>
-<key>CFBundleShortVersionString</key><string>1.0.0</string>
-<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>1.1.0</string>
+<key>CFBundleVersion</key><string>2</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 <key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>

@@ -9,6 +9,7 @@ enum Filter: String, CaseIterable, Identifiable {
 }
 struct Browser: View {
     @ObservedObject var model: Library
+    @Environment(\.dynamicTypeSize) private var type
     let page: Page
     @State private var picker = false
     @State private var query = ""
@@ -44,7 +45,7 @@ struct Browser: View {
             case .failure(let error): model.message = error.localizedDescription
             }
         }
-        .sheet(item:$preview) { row in Detail(row:row, model:model) }
+        .modifier(PreviewSheet(row:$preview,model:model))
         .sheet(item:$action) { item in Share(urls:item.urls) }
         .sheet(isPresented:$issues) { details }
         .alert("Tidy",isPresented:Binding(get:{model.message != nil},set:{if !$0 {model.message=nil}})) {
@@ -105,42 +106,72 @@ struct Browser: View {
             Text(page.rawValue).font(.largeTitle.bold())
             Spacer()
             if hasReport && !model.working {
-                if !model.photos { Button { picker = true } label: { Image(systemName:"folder.badge.plus").frame(width:38,height:44) }.accessibilityLabel("Choose another folder") }
-                Button { model.rescan() } label: { Image(systemName:"arrow.clockwise").frame(width:36,height:44) }.accessibilityLabel("Refresh")
+                if !model.photos { Button { picker = true } label: { Image(systemName:"folder.badge.plus").frame(width:44,height:44) }.accessibilityLabel("Choose another folder") }
+                Button { model.rescan() } label: { Image(systemName:"arrow.clockwise").frame(width:44,height:44) }.accessibilityLabel("Refresh")
                 Button(selectionMode ? "Done" : "Select") { selectionMode.toggle() }
             }
-        }.disabled(model.deleting).padding(.horizontal,20).padding(.vertical,8)
+        }.disabled(model.deleting).padding(.horizontal,20).frame(maxWidth:1180).padding(.vertical,8)
     }
     var intro: some View {
-        ScrollView {
-            VStack(spacing:20) {
-                Hero(page:page).frame(height:235)
-                Text(model.photos ? "Your camera roll" : "Inside a folder").font(.largeTitle.weight(.medium)).multilineTextAlignment(.center)
-                Text(model.photos ? "Find videos and screenshots, preview your photos and compare local originals. You choose which items Tidy can see." : "Choose a folder in Files, iCloud Drive or an attached drive. Explore its largest files and nested folders.").foregroundStyle(.secondary).multilineTextAlignment(.center)
-                Button { if model.photos { model.start() } else { picker = true } } label: {
-                    Label(model.photos ? "Review Photos" : "Choose folder",systemImage:page.symbol)
-                        .font(.headline).padding(.vertical,17).padding(.horizontal,25).foregroundStyle(.black)
-                        .background(page.tint.gradient,in:Capsule()).shadow(color:page.tint.opacity(0.24),radius:18)
-                }.padding(.vertical,12)
-                Label("Scanning never deletes anything", systemImage:"lock.fill").font(.footnote).foregroundStyle(.secondary)
-            }.padding(22).frame(maxWidth:490).frame(maxWidth:.infinity)
+        GeometryReader { geo in
+            let split = geo.size.width >= 760 && geo.size.width > geo.size.height && !type.isAccessibilitySize
+            let layout = split ? AnyLayout(HStackLayout(spacing:36)) : AnyLayout(VStackLayout(spacing:24))
+            ScrollView {
+                layout {
+                    Hero(page:page)
+                        .frame(width:split ? min(390,geo.size.width*0.4) : nil,
+                               height:split ? 330:min(330,max(160,geo.size.height*0.36)))
+                    VStack(alignment:split ? .leading:.center,spacing:20) {
+                        Text(model.photos ? "Your camera roll" : "Inside a folder").font(.largeTitle.weight(.medium))
+                        Text(model.photos ? "Find videos and screenshots, preview your photos and compare local originals. You choose which items Tidy can see." : "Choose a folder in Files, iCloud Drive or an attached drive. Explore its largest files and nested folders.").foregroundStyle(.secondary)
+                        Button { if model.photos { model.start() } else { picker = true } } label: {
+                            Label(model.photos ? "Review Photos" : "Choose folder",systemImage:page.symbol)
+                                .font(.headline).padding(.vertical,17).padding(.horizontal,25).foregroundStyle(.black)
+                                .background(page.tint.gradient,in:Capsule()).shadow(color:page.tint.opacity(0.24),radius:18)
+                        }.padding(.vertical,12)
+                        Label("Scanning never deletes anything", systemImage:"lock.fill").font(.footnote).foregroundStyle(.secondary)
+                    }.multilineTextAlignment(split ? .leading:.center).frame(maxWidth:440)
+                }.padding(24).frame(maxWidth:960,minHeight:geo.size.height*0.92).frame(maxWidth:.infinity)
+            }
         }
     }
     var progress: some View {
         VStack(spacing:22) {
             Spacer()
             ProgressView().controlSize(.large)
-            Text(model.phase).font(.title2)
-            Text("\(model.count) entries reached").monospacedDigit().foregroundStyle(.secondary)
-            Button("Stop scan") { model.cancel() }.buttonStyle(.bordered)
+            Text(model.phase).font(.title2).multilineTextAlignment(.center)
+            Text("\(model.count) entries checked").monospacedDigit().foregroundStyle(.secondary)
+            Button("Stop scan") { model.cancel() }.buttonStyle(.bordered).controlSize(.large)
             Spacer()
         }.padding()
     }
     func results(_ report: Report) -> some View {
-        ScrollView {
-            LazyVStack(alignment:.leading,spacing:12) {
-                summary(report)
-                scrollFilters
+        GeometryReader { geo in
+            let split = geo.size.width >= 790 && geo.size.width > geo.size.height && !type.isAccessibilitySize
+            HStack(alignment:.top,spacing:18) {
+                if split {
+                    ScrollView {
+                        summary(report, split:true)
+                    }.frame(width:min(336,geo.size.width*0.36))
+                }
+                ScrollView {
+                    LazyVStack(alignment:.leading,spacing:12,pinnedViews:[.sectionHeaders]) {
+                        if !split { summary(report, split:false) }
+                        Section {
+                            resultRows
+                        } header: {
+                            scrollFilters.padding(.vertical,5)
+                                .background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:22))
+                        }
+                    }.padding(.bottom,26)
+                }.scrollDismissesKeyboard(.immediately)
+            }
+            .padding(.horizontal,18).frame(maxWidth:1180).frame(maxWidth:.infinity)
+        }
+        .safeAreaInset(edge:.bottom) { if !model.selected.isEmpty { tray(report) } }
+        .disabled(model.deleting)
+    }
+    @ViewBuilder private var resultRows: some View {
                 if filter == .copies {
                     if !model.compared { Text("Compare contents to find matching files.").foregroundStyle(.secondary) }
                     else if groups.isEmpty { Text("No matches among the items compared.").foregroundStyle(.secondary) }
@@ -163,12 +194,8 @@ struct Browser: View {
                     if shown.isEmpty && children.isEmpty { Text("No items in this view").foregroundStyle(.secondary).padding(.vertical,20) }
                     ForEach(shown) { item in line(item) }
                 }
-            }.padding(.horizontal,18).padding(.bottom,30).frame(maxWidth:880).frame(maxWidth:.infinity)
-        }.scrollDismissesKeyboard(.immediately)
-        .safeAreaInset(edge:.bottom) { if !model.selected.isEmpty { tray(report) } }
-        .disabled(model.deleting)
     }
-    func summary(_ report: Report) -> some View {
+    func summary(_ report: Report, split:Bool) -> some View {
         VStack(alignment:.leading,spacing:13) {
             Text(model.scope).font(.headline).lineLimit(2)
             Text(model.measured ? pretty(amount) : "\(report.rows.count) items").font(.largeTitle.weight(.medium)).monospacedDigit()
@@ -182,19 +209,13 @@ struct Browser: View {
                     }.clipShape(Capsule())
                 }.frame(height:8)
             }
-            ScrollView(.horizontal,showsIndicators:false) {
-                HStack(spacing:14) {
-                    ForEach(categories) { b in
-                        let k = Kind(rawValue:b.id)
-                        Button {
-                            let next = category == k ? nil : k
-                            filter = .all
-                            DispatchQueue.main.async { category = next }
-                        } label: {
-                            Label("\(b.id) · \(model.measured ? pretty(b.size) : String(b.count))",systemImage:k?.symbol ?? "doc")
-                                .foregroundStyle(k?.ink ?? .white).font(.caption.bold()).underline(category == k)
-                        }
-                    }
+            if split {
+                VStack(spacing:2) {
+                    ForEach(categories) { b in categoryButton(b,wide:true) }
+                }
+            } else {
+                ScrollView(.horizontal,showsIndicators:false) {
+                    HStack(spacing:14) { ForEach(categories) { b in categoryButton(b,wide:false) } }
                 }
             }
             if !model.compared {
@@ -211,6 +232,22 @@ struct Browser: View {
             if model.limited { Button("Change selected photos") { managePhotos() }.font(.footnote.bold()) }
         }.glass()
     }
+    func categoryButton(_ b:Bucket,wide:Bool) -> some View {
+        let k = Kind(rawValue:b.id)
+        return Button {
+            let next = category == k ? nil : k
+            filter = .all
+            DispatchQueue.main.async { category = next }
+        } label: {
+            HStack(spacing:6) {
+                Label(b.id,systemImage:k?.symbol ?? "doc")
+                if wide { Spacer() }
+                Text(model.measured ? pretty(b.size) : String(b.count)).monospacedDigit()
+                if category == k { Image(systemName:"checkmark") }
+            }.font(wide ? .subheadline.weight(.semibold):.caption.bold())
+                .frame(minHeight:44).foregroundStyle(k?.ink ?? .white)
+        }
+    }
     func managePhotos() {
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
         if let host = scene?.windows.first(where:\.isKeyWindow)?.rootViewController {
@@ -222,7 +259,7 @@ struct Browser: View {
             HStack(spacing:8) {
                 ForEach(filters) { tab in
                     Button(tab.rawValue) { if tab == .all { category = nil }; filter = tab }
-                        .font(.subheadline.weight(.medium)).padding(.vertical,11).padding(.horizontal,15)
+                        .font(.subheadline.weight(.medium)).padding(.horizontal,14).frame(minHeight:44)
                         .foregroundStyle(filter == tab ? Color.black : Color.white)
                         .background(filter == tab ? page.tint : Color.white.opacity(0.09),in:Capsule())
                 }
@@ -255,7 +292,7 @@ struct Browser: View {
                     else { model.selected.insert(item.id) }
                 } label: {
                     Image(systemName:model.selected.contains(item.id) ? "checkmark.circle.fill" : "circle")
-                        .font(.title2).frame(width:32,height:44)
+                        .font(.title2).frame(width:44,height:44)
                 }.accessibilityLabel("Select \(item.name)").disabled(model.isLocked(item) || item.favorite || item.online)
             }
             Button {
@@ -278,7 +315,7 @@ struct Browser: View {
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain)
             Button { model.toggleLock(item) } label: {
-                Image(systemName:model.isLocked(item) ? "lock.fill" : "lock.open").foregroundStyle(model.isLocked(item) ? page.tint : .white.opacity(0.55)).frame(width:36,height:44)
+                Image(systemName:model.isLocked(item) ? "lock.fill" : "lock.open").foregroundStyle(model.isLocked(item) ? page.tint : .white.opacity(0.55)).frame(width:44,height:44)
             }.accessibilityLabel(model.isLocked(item) ? "Unprotect" : "Protect")
         }.padding(.vertical,5)
     }
@@ -302,7 +339,7 @@ struct Browser: View {
                     else { model.message = "Some entries changed. Please refresh." }
                 }
             }
-        }.font(.subheadline.bold()).padding().background(.ultraThinMaterial)
+        }.font(.subheadline.bold()).frame(minHeight:44).padding(.horizontal,20).padding(.vertical,7).background(.ultraThinMaterial)
     }
     var details: some View {
         NavigationStack {

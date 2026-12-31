@@ -94,29 +94,34 @@ struct Hero: View {
     }
 }
 struct Shell: View {
+    init() {}
+    #if targetEnvironment(simulator)
+    init(testPage: Page, folders: Library, photos: Library) {
+        _page = State(initialValue:testPage)
+        _files = StateObject(wrappedValue:folders)
+        _media = StateObject(wrappedValue:photos)
+    }
+    #endif
     @StateObject private var files = Library(photos:false)
     @StateObject private var media = Library(photos:true)
     @State private var page = Page.home
-    @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         Group {
-            if width == .regular {
-                HStack(spacing:0) {
-                    VStack(alignment:.leading,spacing:10) {
-                        Label("Tidy",systemImage:"square.stack.3d.up.fill").font(.title.bold()).padding(.bottom,34)
-                        ForEach(Page.allCases) { p in
-                            Button { page = p } label: {
-                                Label(p.rawValue,systemImage:p.symbol).font(.headline)
-                                    .padding(14).frame(maxWidth:.infinity,alignment:.leading)
-                                    .foregroundStyle(p == page ? p.tint : .white)
-                                    .background(.white.opacity(p == page ? 0.13:0),in:RoundedRectangle(cornerRadius:17))
-                            }
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                GeometryReader { geo in
+                    let rail = RailStyle(width: geo.size.width, height: geo.size.height, large: type.isAccessibilitySize)
+                    HStack(spacing:0) {
+                        if rail != .bottom {
+                            TabletRail(style:rail, page:$page)
                         }
-                        Spacer()
-                        Label("On device",systemImage:"lock.fill").font(.footnote).foregroundStyle(.secondary)
-                    }.padding(20).padding(.vertical,25).frame(width:210).background(.black.opacity(0.2))
-                    content(page).id(page)
-                }.background(Sky(page:page))
+                        content(page).id(page).frame(maxWidth:.infinity,maxHeight:.infinity)
+                    }
+                    .safeAreaInset(edge:.bottom,spacing:0) {
+                        if rail == .bottom { TabletRail(style:rail,page:$page) }
+                    }
+                    .background(Sky(page:page))
+                }
             } else {
                 TabView(selection:$page) {
                     ForEach(Page.allCases) { p in
@@ -124,8 +129,12 @@ struct Shell: View {
                     }
                 }
             }
-        }.onAppear {
+        }.task {
             #if targetEnvironment(simulator)
+            if CommandLine.arguments.contains("--layout-audit") {
+                await TabletAudit.run(files:files, media:media, page:$page)
+            }
+
             if CommandLine.arguments.contains("--tidy-smoke") {
                 let passed = Page.allCases.allSatisfy { Artwork.load($0.art) != nil }
                 if passed {
@@ -162,61 +171,54 @@ struct Overview: View {
     @State private var total:Int64 = 0
     @State private var free:Int64 = 0
     @State private var info = false
+    @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         GeometryReader { geo in
             ScrollView {
-                VStack(alignment:.leading, spacing:18) {
+                let width = min(geo.size.width,1180)
+                let wide = width >= 790 && geo.size.width > geo.size.height && !type.isAccessibilitySize
+                let roomy = width >= 540 && !type.isAccessibilitySize
+                VStack(alignment:.leading, spacing:roomy ? 22 : 16) {
                     HStack {
-                        Text(geo.size.width > 530 ? "Storage overview" : "Tidy").font(.title.bold())
+                        Text(roomy ? "Storage overview" : "Tidy").font(.largeTitle.bold())
                         Spacer()
                         Button { info = true } label: { Image(systemName:"info.circle").font(.title2).frame(width:44,height:44) }
                             .accessibilityLabel("About storage and privacy")
                     }
-                    if geo.size.width > 530 {
-                        HStack { Hero(page:.home).frame(width:min(410,geo.size.width*0.44),height:min(370,geo.size.height*0.36)); capacity }
-                    } else {
-                        Hero(page:.home).frame(maxWidth:.infinity).frame(height:min(300,max(175,geo.size.height*0.31)))
-                        capacity
-                    }
-                    Text("Explore storage").font(.title3.weight(.semibold)).padding(.top,4)
-                    LazyVGrid(columns:[GridItem(.flexible(),spacing:12),GridItem(.flexible())],spacing:12) {
-                        card(.files,"Scan a folder",wide:geo.size.width > 530)
-                        card(.media,"Photos & videos",wide:geo.size.width > 530)
-                    }
-                    if geo.size.width > 530 {
-                        Text("Recent scans").font(.title3.weight(.semibold)).padding(.top,8)
-                        if let last = (files.history + media.history).max(by: { $0.date < $1.date }) {
-                            HStack {
-                                Image(systemName:"clock.fill").foregroundStyle(Page.home.tint)
-                                VStack(alignment:.leading,spacing:5) {
-                                    Text(last.name).font(.headline)
-                                    Text(last.date.formatted()).font(.footnote).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Text(pretty(last.size)).font(.title2)
-                            }.glass()
-                        } else {
-                            HStack(spacing:16) {
-                                Image(systemName:"lock.shield.fill").font(.largeTitle).foregroundStyle(.mint)
-                                VStack(alignment:.leading,spacing:5) {
-                                    Text("Only what you choose").font(.headline)
-                                    Text("Scan a folder or measure local photos to save your first total. History stays on this device.").foregroundStyle(.secondary)
-                                }
-                            }.glass()
-                        }
-                    }
-                    Button { page = .history } label: {
-                        HStack(spacing:14) {
-                            Image(systemName:Page.history.symbol).font(.title2).foregroundStyle(Page.history.tint)
-                            VStack(alignment:.leading) {
-                                Text("Storage growth").font(.headline)
-                                Text("Compare past scans").font(.subheadline).foregroundStyle(.secondary)
+                    if wide {
+                        HStack(alignment:.center,spacing:28) {
+                            VStack(spacing:24) {
+                                Hero(page:.home).frame(height:min(380,max(220,geo.size.height*0.41)))
+                                capacity
+                            }.frame(width:width*0.41)
+                            VStack(alignment:.leading,spacing:16) {
+                                Text("Explore storage").font(.title2.bold())
+                                shortcut(.files)
+                                shortcut(.media)
+                                recent
+                                growth
                             }
-                            Spacer()
-                            Image(systemName:"chevron.right").foregroundStyle(.secondary)
-                        }.glass()
+                        }.frame(minHeight:max(0,geo.size.height-150))
+                    } else {
+                        if roomy {
+                            HStack(spacing:20) {
+                                Hero(page:.home).frame(width:width*0.45,height:min(345,geo.size.height*0.32))
+                                capacity
+                            }
+                        } else {
+                            Hero(page:.home).frame(height:min(300,max(155,geo.size.height*0.31)))
+                            capacity
+                        }
+                        Text("Explore storage").font(.title3.weight(.semibold)).padding(.top,4)
+                        LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:14),count:type.isAccessibilitySize || width < 345 ? 1:2),spacing:14) {
+                            card(.files,"Scan a folder",wide:roomy)
+                            card(.media,"Photos & videos",wide:roomy)
+                        }
+                        if roomy { recent }
+                        growth
                     }
-                }.padding(.horizontal,20).padding(.bottom,24).frame(maxWidth:950).frame(maxWidth:.infinity)
+                }.padding(.horizontal,roomy ? 28:20).padding(.top,roomy ? 20:0).padding(.bottom,24)
+                    .frame(maxWidth:1180).frame(maxWidth:.infinity)
             }
         }
         .toolbar(.hidden,for:.navigationBar)
@@ -225,6 +227,61 @@ struct Overview: View {
             Button("OK") {}
         } message: {
             Text("Device capacity comes from iOS and can differ from Settings. Tidy can inspect folders you choose and photos you allow. It cannot clear other apps’ private caches. Scan history stores names and totals on this device.")
+        }
+    }
+    private func shortcut(_ target:Page) -> some View {
+        Button { page = target } label: {
+            HStack(spacing:16) {
+                if let art = Artwork.load(target.art) {
+                    Image(uiImage:art).resizable().scaledToFit().frame(width:72,height:78)
+                }
+                VStack(alignment:.leading,spacing:6) {
+                    Text(target == .files ? "Scan a folder" : "Photos & videos").font(.title3.bold())
+                    Text(target == .files ? "Explore files and find duplicates." : "Review local originals and screenshots.")
+                        .foregroundStyle(.secondary).font(.subheadline).fixedSize(horizontal:false,vertical:true)
+                }
+                Spacer(minLength:0)
+                Image(systemName:"arrow.up.right").foregroundStyle(target.tint)
+            }.glass().background(target.tint.opacity(0.06),in:RoundedRectangle(cornerRadius:23))
+        }.buttonStyle(.plain)
+    }
+    private var growth: some View {
+        Button { page = .history } label: {
+            HStack(spacing:14) {
+                Image(systemName:Page.history.symbol).font(.title2).foregroundStyle(Page.history.tint)
+                VStack(alignment:.leading,spacing:5) {
+                    Text("Storage growth").font(.headline)
+                    Text("Compare past scans").font(.subheadline).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName:"chevron.right").foregroundStyle(.secondary)
+            }.glass()
+        }.buttonStyle(.plain)
+    }
+    @ViewBuilder private var recent: some View {
+        if let last = (files.history + media.history).max(by: { $0.date < $1.date }) {
+            Button { page = .history } label: {
+                HStack(spacing:12) {
+                    Image(systemName:"clock.fill").foregroundStyle(Page.home.tint)
+                    VStack(alignment:.leading,spacing:5) {
+                        Text(last.name).font(.headline).lineLimit(2).truncationMode(.middle)
+                        Text(last.date.formatted()).font(.footnote).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    VStack(alignment:.trailing) {
+                        Text(pretty(last.size)).font(.headline.monospacedDigit())
+                        Text(last.partial ? "Partial scan" : "Last scan").font(.caption).foregroundStyle(.secondary)
+                    }.fixedSize()
+                }.glass()
+            }.buttonStyle(.plain)
+        } else {
+            HStack(spacing:14) {
+                Image(systemName:"lock.shield.fill").font(.title).foregroundStyle(.mint)
+                VStack(alignment:.leading,spacing:5) {
+                    Text("Only what you choose").font(.headline)
+                    Text("Scan a folder or measure photos to start your on-device history.").font(.subheadline).foregroundStyle(.secondary)
+                }
+            }.glass()
         }
     }
     var capacity: some View {
@@ -249,7 +306,7 @@ struct Overview: View {
                     Spacer()
                     Image(systemName:"arrow.up.right").foregroundStyle(.secondary)
                 }
-                Text(title).font(wide ? .title2.bold() : .headline).minimumScaleFactor(0.72).lineLimit(1)
+                Text(title).font(wide ? .title2.bold() : .headline).minimumScaleFactor(0.85).lineLimit(2)
                 if wide {
                     Text(target == .files ? "Find large files and matching copies in Files or an external drive." : "Preview videos, review screenshots and measure local originals.").font(.subheadline).foregroundStyle(.secondary).lineLimit(3,reservesSpace:true)
                 }
@@ -277,12 +334,13 @@ struct Growth: View {
                     Spacer()
                     if !history.isEmpty { Button("Clear history") { clear = true } }
                 }
-                if history.isEmpty { Hero(page:.history).frame(height:210) }
+                if history.isEmpty { Hero(page:.history).frame(height:245) }
                 Text("Scan the same folder twice to see its change. Photos appear after measuring local originals. Partial scans show totals only.").foregroundStyle(.secondary)
+                LazyVGrid(columns:[GridItem(.adaptive(minimum:335),spacing:16)],spacing:16) {
                 ForEach(history) { item in
                     VStack(alignment:.leading,spacing:9) {
                         HStack {
-                            Text(item.name).font(.headline)
+                            Text(item.name).font(.headline).lineLimit(1).truncationMode(.middle)
                             Spacer()
                             Text(pretty(item.size)).font(.headline.monospacedDigit())
                         }
@@ -297,7 +355,8 @@ struct Growth: View {
                         }.font(.subheadline)
                     }.glass()
                 }
-            }.padding(20).frame(maxWidth:800).frame(maxWidth:.infinity)
+                }
+            }.padding(20).frame(maxWidth:1100).frame(maxWidth:.infinity)
         }.toolbar(.hidden,for:.navigationBar).alert("Clear scan history?",isPresented:$clear) {
             Button("Cancel",role:.cancel) {}
             Button("Clear",role:.destructive) { files.clearHistory(); media.clearHistory() }
