@@ -9,7 +9,14 @@ struct MenuBridge:ViewModifier {
     @Environment(\.openSettings) private var openSettings
     func body(content:Content)->some View {
         content.onAppear {
-            status.attach(model,open:{openWindow(id:"main")},settings:{openSettings()})
+            status.attach(model,open:{
+                if LoginWindow.shared.waiting {
+                    LoginWindow.shared.reveal(model)
+                } else {
+                    openWindow(id:"main")
+                    NSApp.activate(ignoringOtherApps:true)
+                }
+            },settings:{openSettings()})
         }
     }
 }
@@ -25,6 +32,7 @@ struct MenuBridge:ViewModifier {
     private var settings:(()->Void)?
     private var actions=[()->Void]()
     private var pending=false
+    private var lastBadges=[MeterBadge]()
     func attach(_ m:StateModel,open:@escaping ()->Void,settings:@escaping ()->Void) {
         self.open=open;self.settings=settings
         guard model !== m else {return}
@@ -54,39 +62,48 @@ struct MenuBridge:ViewModifier {
         }
         let needsShow=item == nil || item?.isVisible == false
         if item == nil {
-            let status=NSStatusBar.system.statusItem(withLength:NSStatusItem.variableLength)
+            let status=NSStatusBar.system.statusItem(withLength:81)
             status.autosaveName="TidyMeters"
             let menu=NSMenu()
             menu.autoenablesItems=false
             menu.delegate=self
             status.menu=menu
-            status.button?.font = .monospacedDigitSystemFont(ofSize:12,weight:.medium)
+            status.button?.imagePosition = .imageOnly
+            status.button?.imageScaling = .scaleNone
             item=status
         }
         guard let button=item?.button else {return}
-        var text=[String](), detail=[String]()
+        var cells=[MeterBadge](), detail=[String]()
         if options.storage {
-            let warning=m.free<Int64(m.warningGB)*1_000_000_000 ? "⚠ " : ""
-            let compact=String(format:"%.1f GB",Double(m.free)/1e9)
-            text.append(warning+(options.network && m.free>=1_000_000_000 ? compact : size(m.free)+" free"))
+            cells.append(.storage(m.free,threshold:m.warningGB))
             detail.append(size(m.free)+" free on Mac")
         }
-        if options.network {
-            let meter=options.meter
-            text.append(meter.current?.compact(bits:options.bits) ?? meter.state)
-            if let rate=meter.current {
-                detail.append((meter.link?.label ?? "Network")+" · Download "+TrafficRate.format(rate.down,bits:options.bits)+" · Upload "+TrafficRate.format(rate.up,bits:options.bits))
-            } else {detail.append(meter.state)}
+        let meter=options.meter
+        if options.network {detail.append(meter.link?.label ?? meter.state)}
+        if options.download {
+            cells.append(.speed(meter.current?.down,down:true))
+            detail.append("Download "+(meter.current.map{TrafficRate.format($0.down,bits:false)} ?? meter.state))
         }
-        let title=text.joined(separator:"  ")
-        if title != button.title {button.title=title}
+        if options.upload {
+            cells.append(.speed(meter.current?.up,down:false))
+            detail.append("Upload "+(meter.current.map{TrafficRate.format($0.up,bits:false)} ?? meter.state))
+        }
+        let width=MeterBadge.width(cells)+8
+        if item?.length != width {item?.length=width}
+        if cells != lastBadges {
+            button.image=MeterBadge.image(cells)
+            lastBadges=cells
+        }
         let hint=detail.joined(separator:"\n")
         button.toolTip=hint
         button.setAccessibilityLabel("Tidy · "+hint)
         if needsShow {item?.isVisible=true}
     }
     @objc private func invoke(_ sender:NSMenuItem) {
-        if actions.indices.contains(sender.tag) {actions[sender.tag]()}
+        guard actions.indices.contains(sender.tag) else {return}
+        // Finish AppKit menu tracking before changing the scene or activating.
+        let action=actions[sender.tag]
+        DispatchQueue.main.async { action() }
     }
     func menuNeedsUpdate(_ menu:NSMenu) {
         guard let m=model else {return}
@@ -102,7 +119,6 @@ struct MenuBridge:ViewModifier {
         }
         func route(_ name:String,_ page:Page) {
             add(name) { [weak self] in
-                NSApp.activate(ignoringOtherApps:true)
                 self?.open?()
                 if !m.scanning && !m.accessPresented && m.selected == nil {m.go(page)}
             }
@@ -112,7 +128,9 @@ struct MenuBridge:ViewModifier {
         if let row=m.comparison.lines.first(where:{($0.delta ?? 0)>0 && ["Apps","Projects","Temp","Codex"].contains($0.point.group)}) {
             add(sourceTitle(row.point)+"  "+signedSize(row.delta ?? 0))
         }
-        if options.network,let link=options.meter.link {add(link.label+"  ·  ↓ Download  ↑ Upload")}
+        if options.network,let link=options.meter.link {
+            add(link.label+"  ·  "+[options.download ? "↓ Download":nil,options.upload ? "↑ Upload":nil].compactMap{$0}.joined(separator:"  "))
+        }
         menu.addItem(.separator())
         route("Open Tidy",.home)
         route("Network speed",.networkSpeed)
@@ -123,12 +141,13 @@ struct MenuBridge:ViewModifier {
         route("Temp processes",.processes)
         route("Monitoring settings",.monitor)
         add(m.running ? "Working…":"Update Mac data",enabled:!m.running && !m.accessPresented && m.selected == nil) { [weak self] in
-            NSApp.activate(ignoringOtherApps:true);self?.open?()
+            self?.open?()
             if !m.running && !m.accessPresented && m.selected == nil {m.go(.home);m.start(dataRoot)}
         }
         menu.addItem(.separator())
         add("Show free space",checked:options.storage) { [weak self] in self?.options.storage.toggle() }
-        add("Show network speed",checked:options.network) { [weak self] in self?.options.network.toggle() }
+        add("Show download",checked:options.download) { [weak self] in self?.options.download.toggle() }
+        add("Show upload",checked:options.upload) { [weak self] in self?.options.upload.toggle() }
         add("Settings…") { [weak self] in NSApp.activate(ignoringOtherApps:true);self?.settings?() }
         menu.addItem(.separator())
         add("Quit Tidy") { NSApp.terminate(nil) }

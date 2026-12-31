@@ -2,25 +2,27 @@
 
 | Device | Download | How to install |
 | --- | --- | --- |
-| Mac with Apple silicon · macOS 14+ | **[Tidy.dmg](https://github.com/manishjan1811/tidy-mac/releases/download/tidy-7.3/Tidy.dmg)** | [Drag to Applications](#install-tidy-on-your-mac) |
+| Mac with Apple silicon · macOS 14+ | **[Tidy.dmg](https://github.com/manishjan1811/tidy-mac/releases/download/tidy-7.4/Tidy.dmg)** | [Drag to Applications](#install-tidy-on-your-mac) |
 | iPhone · iOS 17+ and iPad · iPadOS 17+ | **[Tidy.ipa](https://github.com/manishjan1811/tidy-mac/releases/download/tidy-mobile-v1.1.0/Tidy.ipa)** | [Sign with Sideloadly on your computer](https://github.com/manishjan1811/tidy-mac/blob/mobile/Docs/Mobile-Install.md) |
 
 Both files are public. The mobile testing build needs signing for each device before it can run. A free Apple Account requires refresh every seven days. [Mobile screenshots and source](https://github.com/manishjan1811/tidy-mac/tree/mobile) · [All releases](https://github.com/manishjan1811/tidy-mac/releases)
 
-## Tidy 7.3 for Mac
+## Tidy 7.4 for Mac
 
 Find large files, see which projects keep growing and preview items before deciding what to move to Trash. Scans run locally. No subscription is required.
 
-**[Download Tidy.dmg](https://github.com/manishjan1811/tidy-mac/releases/download/tidy-7.3/Tidy.dmg)** · [Release page](https://github.com/manishjan1811/tidy-mac/releases/tag/tidy-7.3) · [Installation help](#installation-help) · [File review](#reviewing-a-duplicate)
+**[Download Tidy.dmg](https://github.com/manishjan1811/tidy-mac/releases/download/tidy-7.4/Tidy.dmg)** · [Release page](https://github.com/manishjan1811/tidy-mac/releases/tag/tidy-7.4) · [Installation help](#installation-help) · [File review](#reviewing-a-duplicate)
 
 ## Menu bar and network speed
 
-1. Open **Tidy → Settings…** (⌘,) and select **Menu Bar**. Choose **Free space on this Mac**, **Live download and upload**, either, or both. These settings are saved. On a fresh install, storage starts on and traffic starts off.
-2. The storage figure follows the startup data volume, including when you scan a folder or external disk. It refreshes about once a minute. A warning appears below the threshold set in **All tools → Monitoring**.
-3. The numbers beside **↓** and **↑** show incoming and outgoing traffic, in that order. The two share the unit shown at the right. Choose bits or bytes per second in Settings. For example, 8 Mbps is 1 MB/s.
+1. Open **Tidy → Settings… → Menu Bar** (⌘,). Enable **Start Tidy at login** to run the meters in the background after you sign in to your Mac. If macOS requests approval, open **System Settings → General → Login Items & Extensions** and review Tidy Login. The switch is off on new installs. Turn it off in Tidy before uninstalling or rolling back to a version without it.
+2. Choose **Free space on this Mac**, **Download** and **Upload** independently. The storage badge follows the startup data volume, even during folder and external scans. It updates about once a minute and turns amber below your warning threshold. A previous 7.3 network switch sets both directions on the first upgrade.
+3. **↓** shows incoming traffic and **↑** outgoing traffic. Each badge has a fixed width and shows bytes per second with short units. Each changes from KB to MB at 1,000,000 bytes per second independently. The **Chart units** selector controls detailed charts only. A dash means there is no current sample. Zero means a measured idle interval.
 4. Open **All tools → Network speed** (or **Storage → Network speed…**) to see the interface, separate scales, recent peaks and up to 60 chart samples. A file scan and Full Disk Access are unnecessary. Live sampling reads one active interface's 64-bit byte counters about once a second. Rates include local network traffic and overhead. A quiet network can show zero. Switching connections or waking the Mac resets the baseline.
 5. For a separate estimate of internet capacity, click **Run test…** and review the confirmation. The built-in macOS networkQuality test sends and receives data, which can affect other apps or use a mobile allowance. It runs on demand only. Cancel from this panel.
-6. Keep Tidy running to keep the menu item. With both switches off it disappears. Reopen the app from Applications to restore it. If the bar is crowded, look under the hidden items chevron. On supported macOS versions, Command-drag the Tidy reading to position it.
+6. Keep Tidy running to keep the menu item. When all three readings are off, the item disappears. Reopen the app from Applications to restore it. If the bar is crowded, look under the hidden items chevron. On supported macOS versions, Command-drag the Tidy reading to position it.
+
+A normal launch from Applications opens Tidy. At login, choose **Open Tidy** from its menu to see the main window. **Quit Tidy** ends monitoring for this session. The login item does not restart a running app or relaunch after a manual quit until the next login.
 
 ## Install Tidy on your Mac
 
@@ -28,13 +30,13 @@ You can do this in Finder. No Terminal, Xcode or Blender is needed.
 
 **Check your Mac first.** Click the Apple menu  → **About This Mac**. This build requires an **Apple silicon** chip (Apple M series) and **macOS 14 Sonoma or later**. Intel Macs are unsupported.
 
-**Already have Tidy?** In Finder, select your installed app and press **⌘I** (Get Info). If the version is **7.3**, you can [skip to setup](#4-choose-what-tidy-can-read). For older versions, [update your existing copy](#updating-an-older-copy).
+**Already have Tidy?** In Finder, select your installed app and press **⌘I** (Get Info). If the version is **7.4**, you can [skip to setup](#4-choose-what-tidy-can-read). For older versions, [update your existing copy](#updating-an-older-copy).
 
 ### 1. Download the installer
 
 1. Choose the Mac download above. Public downloads do not require a GitHub account.
-2. Click **[Download Tidy.dmg](https://github.com/manishjan1811/tidy-mac/releases/download/tidy-7.3/Tidy.dmg)**. On the release page, the same file is under **Assets**. The source code ZIP and the checksum file are for developers and verification.
-3. Open **Finder → Downloads** and double-click **Tidy.dmg**. Wait for the **Tidy 7.3** window. If only a disk appears, click **Tidy 7.3** under **Locations** in Finder.
+2. Click **[Download Tidy.dmg](https://github.com/manishjan1811/tidy-mac/releases/download/tidy-7.4/Tidy.dmg)**. On the release page, the same file is under **Assets**. The source code ZIP and the checksum file are for developers and verification.
+3. Open **Finder → Downloads** and double-click **Tidy.dmg**. Wait for the **Tidy 7.4** window. If only a disk appears, click **Tidy 7.4** under **Locations** in Finder.
 
 ### 2. Drag Tidy into Applications
 
@@ -44,7 +46,7 @@ Press and hold the **Tidy icon on the left**, move it onto the **blue Applicatio
 
 ### 3. Eject the disk and open your installed app
 
-1. In the Finder sidebar, click the eject symbol **⏏** beside **Tidy 7.3**. Your installed app stays on your Mac.
+1. In the Finder sidebar, click the eject symbol **⏏** beside **Tidy 7.4**. Your installed app stays on your Mac.
 2. In Finder press **⇧⌘A** (Shift + Command + A) to open Applications. Double-click **Tidy** there. On later visits you can press **⌘Space**, type **Tidy** and press Return.
 3. If you see a security warning, pause and read [macOS verification warnings](#macos-verification-warnings). This build is signed locally and has no Apple notarization.
 
@@ -75,7 +77,7 @@ On **Set up Tidy**, choose **Continue for now** to start with current access. To
 
 ### macOS verification warnings
 
-This 7.3 build uses an ad hoc signature. Apple has not verified the publisher or notarized the app. A downloaded copy can be blocked on first open.
+This 7.4 build uses an ad hoc signature. Apple has not verified the publisher or notarized the app. A downloaded copy can be blocked on first open.
 
 - If macOS only says it cannot verify the developer, first confirm you downloaded the file from this project's release and trust its source. If you decide to proceed, follow [Apple’s instructions for opening a trusted app](https://support.apple.com/en-us/102445) under **System Settings → Privacy & Security → Open Anyway**, if offered.
 - If macOS reports damage or malware, the checksum differs, or you are unsure of the source, stop. Do not disable Mac security features. For a managed Mac, ask your administrator.
@@ -88,7 +90,7 @@ Finish active work and quit Tidy with **⌘Q**. In Finder, locate the folder con
 
 | What you see | What to do |
 |---|---|
-| GitHub shows 404 or asks you to sign in | Make sure the address starts with github.com/manishjan1811/tidy-mac. Open the [release page](https://github.com/manishjan1811/tidy-mac/releases/tag/tidy-7.3) and expand **Assets**. |
+| GitHub shows 404 or asks you to sign in | Make sure the address starts with github.com/manishjan1811/tidy-mac. Open the [release page](https://github.com/manishjan1811/tidy-mac/releases/tag/tidy-7.4) and expand **Assets**. |
 | A folder full of code | Download **Tidy.dmg** from Assets. You can leave the code folder alone. |
 | The installer appears every time | Eject the disk and open the copy in Applications. After a successful launch you can remove the downloaded DMG. |
 | A scan still shows restricted locations | Check **Protection → Scan coverage**. A saved scan can show old gaps. Run a fresh full scan after changing access. Some system locations remain restricted. |
@@ -197,9 +199,9 @@ For maintainers, run `./make-dmg.sh` from a clean checkout on a Mac with Command
 
 Use `./assemble-release.sh` after checking out this branch to reconstruct the signed Tidy.zip from the Release directory. The script verifies SHA-256 before writing the final archive. The larger file is stored in parts to stay within Git hosting limits. The editable Blender source and Art/Motion.zip are sufficient for a fresh local build using ./build.sh. See [Phase 4 checks](Phase-4.md) for the measurement method.
 
-### Restore 7.2.1
+### Restore 7.3
 
-For a Git checkout with the `tidy-7.2.1` tag and a personal install at `~/Applications/Tidy.app` only. The script does not replace an app in `/Applications`. Finish active work, then run `./rollback.sh` in this folder. It checks the tagged ZIP checksum and signature, requests a normal quit of the installed Tidy, switches a clean checkout to the baseline tag and reopens the prior app. Uncommitted changes stop the rollback. The Phase 1 branch remains available. Saved scans live outside the checkout. macOS may prompt again for permissions after changing builds. Run `./rollback.sh --check` for verification without switching versions. To use only the earlier visual layout, switch Appearance instead.
+For a Git checkout with the `tidy-7.3` tag and a personal install at `~/Applications/Tidy.app` only. The script does not replace an app in `/Applications`. Finish active work, then run `./rollback.sh` in this folder. It checks the tagged ZIP checksum and signature, requests a normal quit of the installed Tidy, switches a clean checkout to the baseline tag and reopens the prior app. Uncommitted changes stop the rollback. The Phase 1 branch remains available. Saved scans live outside the checkout. macOS may prompt again for permissions after changing builds. Run `./rollback.sh --check` for verification without switching versions. To use only the earlier visual layout, switch Appearance instead.
 
 
 ### Reviewing a duplicate
@@ -317,7 +319,7 @@ After a rebuild, check the installed copy’s access again. In **Storage → Per
 2. Choose **Repeat growth** to see folders that grew by at least 1 MB in multiple consecutive-scan comparisons. The smaller amount is the sum of all observed increases, including sub-MB changes. Net change is the ending size minus the starting size. A large folder with zero change is different from a small folder that grows repeatedly.
 3. Click a row for the last 12 readings and interval changes. Reveal it in Finder or explore a matching path from the current scan. Pin a directory for future Mac measurements. Only measurements of the entire Mac Data location contribute to history, including incremental ones. Scanning a single folder or another drive replaces Explorer without changing the history.
 4. Paths indicate where data accumulated. The app does not intercept process writes. Project markers include Git, common dependency manifests, editing project extensions and workspace folder conventions. App data is identified by support, cache, container and tool locations. A shared library or synced folder can reflect several processes. Temp patterns group similarly named tracked folders in /private/tmp, so verify individual members before interpreting the pattern.
-5. In **All tools → Monitoring**, set the automatic interval to 1, 3, 6, 12 or 24 hours, or choose manual only. The default is 3 hours while running. Leave Tidy running in the menu bar. Quitting or sleeping stops readings until the next opportunity. This build does not add a login item. The menu bar samples free space once per minute. Optional macOS alerts default to 20 GB and require approval through **Enable notifications**.
+5. In **All tools → Monitoring**, set the automatic interval to 1, 3, 6, 12 or 24 hours, or choose manual only. The default is 3 hours while running. Leave Tidy running in the menu bar. Quitting or sleeping stops readings until the next opportunity. Automatic startup is independent of the scan schedule. The menu bar samples free space once per minute. Optional macOS alerts default to 20 GB and require approval through **Enable notifications**.
 6. **Activity → Weekly report** opens the local calendar-week report. Tidy updates it on each completed Mac data scan. The private folder at `~/Library/Application Support/Tidy Native` contains paths and sizes in measurements.json and weekly text reports. History keeps up to 90 recent scans, then daily samples for about eight weeks. Weekly reports persist until you remove them. Folder pins and preferences are stored in user defaults. No file contents or duplicate hashes are stored in the history.
 
 Growth is sampled. Short-lived files between scans can be missed. History prioritizes the largest 500 project and app paths per group and up to 200 each for the other tracked groups. Scans usually skip tiny folders below 1 MB unless recognized or pinned. A missing comparison value is unknown, including when a location first enters the tracked list. Unreadable subtrees suppress growth calculations. Cloud changes and hard-link order can affect sizes. Nested paths overlap. History is independent of the live Explorer snapshot.

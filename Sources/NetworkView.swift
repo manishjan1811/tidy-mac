@@ -3,25 +3,25 @@ import SwiftUI
 
 struct MeterSettings:View {
     @ObservedObject private var options=MeterPreferences.shared
+    private func row(_ name:String,_ icon:String,_ color:Color,_ value:Binding<Bool>)->some View {
+        HStack {
+            Image(systemName:icon).foregroundStyle(color).frame(width:22)
+            Text(name)
+            Spacer()
+            Toggle(name,isOn:value).labelsHidden().accessibilityLabel(name)
+        }
+    }
     var body:some View {
         VStack(alignment:.leading,spacing:14) {
             Label("Menu bar",systemImage:"menubar.rectangle").font(.title3.bold())
-            HStack {
-                Label("Free space on this Mac",systemImage:"internaldrive")
-                Spacer()
-                Toggle("Show free space",isOn:$options.storage).labelsHidden().accessibilityLabel("Show free space")
-            }
-            Divider()
-            HStack {
-                Label("Live download and upload",systemImage:"arrow.up.arrow.down")
-                Spacer()
-                Toggle("Show network speed",isOn:$options.network).labelsHidden().accessibilityLabel("Show network speed")
-            }
-            Picker("Live units",selection:$options.bits) {
+            row("Free space on this Mac","internaldrive",.purple,$options.storage)
+            row("Download","arrow.down.circle.fill",.teal,$options.download)
+            row("Upload","arrow.up.circle.fill",.blue,$options.upload)
+            Text("Each speed uses KB or MB per second. The menu bar keeps a fixed space for each reading.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            Picker("Chart units",selection:$options.bits) {
                 Text("Bits/s · Mbps").tag(true)
                 Text("Bytes/s · MB/s").tag(false)
-            }.pickerStyle(.segmented).frame(maxWidth:380)
-            Text("↓ Download   ↑ Upload. Units scale with traffic. Close the main window to keep meters running. Quit Tidy to stop.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            }.pickerStyle(.segmented).frame(maxWidth:400)
             if !options.visible {
                 Text("Menu bar hidden. Reopen Tidy and press ⌘, to enable a meter.").font(.callout).foregroundStyle(.secondary)
             }
@@ -35,10 +35,12 @@ struct TidySettings:View {
         TabView {
             AppearanceSettings(m:m).tabItem {Label("Appearance",systemImage:"paintpalette")}
             VStack(alignment:.leading,spacing:16) {
+                LoginControl()
+                Divider()
                 MeterSettings()
                 Divider()
                 Text("Free space refreshes every minute. Network speed updates about once a second without sending test traffic.").foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-                Text("Open All tools → Network speed for the live chart and internet test.").foregroundStyle(.secondary)
+                Text("Close the window to keep meters running. Quit Tidy to stop.").foregroundStyle(.secondary)
             }.padding(24).frame(width:560).tabItem {Label("Menu Bar",systemImage:"menubar.rectangle")}
         }.frame(width:580,height:540)
     }

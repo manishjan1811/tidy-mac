@@ -78,19 +78,7 @@ struct TrafficRate: Equatable {
         while v>=999.5 && unit<suffix.count-1 { v/=1000;unit+=1 }
         return String(format:v>=100 || unit==0 ? "%.0f %@" : "%.1f %@",v,suffix[unit])
     }
-    func compact(bits:Bool)->String {
-        let scale=bits ? 8.0:1.0
-        let maxRate=max(down,up)*scale
-        let multiplier:Double=maxRate>=1e9 ? 1e9 : maxRate>=1e6 ? 1e6:1e3
-        let suffix=(multiplier==1e9 ? "G" : multiplier==1e6 ? "M":"K")+(bits ? "bps":"B/s")
-        func number(_ value:Double)->String {
-            let v=value*scale/multiplier
-            if v==0 {return "0"}
-            if v<0.05 {return "<0.1"}
-            return String(format:v<100 ? "%.1f":"%.0f",v)
-        }
-        return "↓"+number(down)+" ↑"+number(up)+" "+suffix
-    }
+
 }
 
 struct CapacityResult {
@@ -230,14 +218,18 @@ struct CapacityResult {
     private let defaults:UserDefaults
     let meter:TrafficMeter
     @Published var storage:Bool {didSet {defaults.set(storage,forKey:"menuStorage73")}}
-    @Published var network:Bool {didSet {defaults.set(network,forKey:"menuNetwork73");meter.menu(network)}}
+    @Published var download:Bool {didSet {defaults.set(download,forKey:"menuDownload74");meter.menu(network)}}
+    @Published var upload:Bool {didSet {defaults.set(upload,forKey:"menuUpload74");meter.menu(network)}}
+    var network:Bool { download || upload }
     @Published var bits:Bool {didSet {defaults.set(bits,forKey:"menuBits73")}}
     var visible:Bool {storage || network}
     init(defaults:UserDefaults = .standard, meter:TrafficMeter? = nil) {
         self.defaults=defaults
         self.meter=meter ?? .shared
         storage=defaults.object(forKey:"menuStorage73") as? Bool ?? true
-        network=defaults.bool(forKey:"menuNetwork73")
+        let legacy=defaults.bool(forKey:"menuNetwork73")
+        download=defaults.object(forKey:"menuDownload74") as? Bool ?? legacy
+        upload=defaults.object(forKey:"menuUpload74") as? Bool ?? legacy
         bits=defaults.object(forKey:"menuBits73") as? Bool ?? true
         self.meter.menu(network)
     }

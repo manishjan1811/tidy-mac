@@ -270,7 +270,7 @@ final class StateModel: ObservableObject {
             DispatchQueue.main.async { self.start(dataRoot,then:.dashboard,force:true) }
         } else if CommandLine.arguments.contains("--initial-mac-scan") && recents.isEmpty {
             DispatchQueue.main.async { self.start(dataRoot,then:.dashboard) }
-        } else { loadLast() }
+        } else if !CommandLine.arguments.contains("--tidy-login") { loadLast() }
         timer=Timer.scheduledTimer(withTimeInterval:60,repeats:true){ [weak self] _ in self?.tick() }
         timer?.tolerance=6
     }

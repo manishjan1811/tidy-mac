@@ -221,3 +221,10 @@ The reference inspection used Scan, navigation, Review, sort and filter menus, d
 - Maintain one native AppKit status item. A live SwiftUI scene insertion binding caused recursive scene updates on macOS 27 when both readings were hidden. Preserve item identity and test all four switch combinations, reopening and quitting. Menu bar overflow is separate from the Tidy switches. Verify the visible top bar as well as the Settings view.
 - The storage reading tracks the startup data volume even when a folder scan is active. Network speed is a scan-independent Activity tool. Reuse the switches in Settings, Monitoring and the tool. Keep outgoing and incoming labels, units and separate chart peaks readable in both review styles.
 - Compute rates from changes to a single interface's 64-bit counters divided by monotonic elapsed seconds. Reset on path changes, counter resets and long gaps. Pause when no meter or visible tool is consuming updates. Do not run an internet benchmark automatically. Keep the traffic cost and cancellation visible.
+
+
+## Mac 7.4 · Quiet login and independent meters
+
+- Use a user-controlled macOS login item. Test the installed helper while Tidy is stopped and while it is running. A background start should not present the main window, artwork, edge panel or permission sheet. Verify the menu opens Tidy, the Dock can reopen it and a normal launch still shows the window. Distinguish a helper launch test from a real logout and sign-in.
+- Keep separate toggles for startup, free space, download and upload. Carry over both directions from the old network switch. Test all eight visibility combinations. Hide the status item only if all readings are off.
+- Use a separate tinted capsule, aligned icon, monospaced number and fixed unit column per active measurement. Keep the storage, download and upload slots stable through offline, idle, 999 KB, 1 MB and larger transitions. Directional badges report decimal bytes per second without the /s suffix. Keep bit rates and full units in detailed charts. Verify placement and contrast on the live menu bar.

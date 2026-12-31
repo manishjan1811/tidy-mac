@@ -28,6 +28,11 @@ cp BuildTools/Icon.swift BuildTools/EventReader.swift Tests/Checks.swift "$work/
 mkdir -p "$app/Contents/Helpers"
 swiftc -O -target "$(uname -m)-apple-macosx14.0" -module-cache-path "$cache" BuildTools/Reopen.swift -o "$app/Contents/Helpers/TidyReopen"
 codesign --force --sign "$identity" "$app/Contents/Helpers/TidyReopen"
+login="$app/Contents/Library/LoginItems/Tidy Login.app"
+mkdir -p "$login/Contents/MacOS"
+cp BuildTools/Login.plist "$login/Contents/Info.plist"
+swiftc -O -target arm64-apple-macosx14.0 -module-cache-path "$cache" BuildTools/Login.swift -o "$login/Contents/MacOS/TidyLogin"
+codesign --force --sign "$identity" "$login"
 cp BuildTools/Trace.command "$app/Contents/Resources/"
 chmod +x "$app/Contents/Resources/Trace.command"
 swiftc -O -target "$(uname -m)-apple-macosx14.0" -module-cache-path "$cache" "$work/src/WatchScope.swift" "$work/src/TraceEvent.swift" "$work/EventReader.swift" -o "$app/Contents/Helpers/TidyEvents"
@@ -38,8 +43,9 @@ swiftc -O -whole-module-optimization -target "$(uname -m)-apple-macosx14.0" -mod
 mv "$work/Icon.swift" "$work/main.swift"
 swiftc -module-cache-path "$cache" "$work/main.swift" "$work/src/TidyMark.swift" -o "$work/icon"
 "$work/icon" "$work/Tidy.iconset" "$app/Contents/Resources/Tidy.icns"
+"$login/Contents/MacOS/TidyLogin" --verify-container
 codesign --force --sign "$identity" "$app"
-codesign --verify --strict "$app"
+codesign --verify --deep --strict "$app"
 ditto --norsrc "$app" Tidy.app
 # A synced Desktop can attach Finder metadata. Check a clean copy of the exact app payload.
 ditto --norsrc Tidy.app "$work/verify.app"

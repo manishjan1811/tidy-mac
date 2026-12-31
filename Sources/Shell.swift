@@ -238,6 +238,11 @@ struct MainView:View {
 @MainActor final class TidyLifecycle:NSObject,NSApplicationDelegate {
     let status=TidyStatusItem()
     weak var model:StateModel?
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool {false}
+    func applicationShouldHandleReopen(_ sender:NSApplication,hasVisibleWindows flag:Bool)->Bool {
+        if LoginWindow.shared.waiting,let model { LoginWindow.shared.reveal(model);return false }
+        return true
+    }
     func applicationWillTerminate(_ notification:Notification) {TrafficMeter.shared.shutdown()}
     private var waiting=false
     func applicationShouldTerminate(_ sender:NSApplication)->NSApplication.TerminateReply {
@@ -263,7 +268,7 @@ struct MainView:View {
     @StateObject private var model=StateModel()
     var body:some Scene {
         Window("Tidy",id:"main"){
-            MainView(m:model).tint(accent).preferredColorScheme(.dark)
+            LaunchContent(model:model)
                 .modifier(MenuBridge(model:model,status:lifecycle.status))
                 .onAppear{lifecycle.model=model}
         }.windowStyle(.hiddenTitleBar).defaultSize(width:1200,height:684)

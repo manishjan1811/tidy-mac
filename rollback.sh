@@ -2,7 +2,7 @@
 # Restore the exact, previously signed build offline. Run from a clean checkout.
 set -euo pipefail
 cd "$(dirname "$0")"
-tag=tidy-7.2.1
+tag=tidy-7.3
 target="$HOME/Applications/Tidy.app"
 test -z "$(git status --porcelain --untracked-files=normal)" || { echo "Commit or stash your local changes first."; exit 1; }
 test ! -L "$target"
@@ -13,11 +13,11 @@ git ls-tree -r --name-only "$tag" -- Release | LC_ALL=C sort > "$dir/files"
 while IFS= read -r piece; do
   case "$piece" in Release/Tidy.zip.part-[0-9][0-9]) git show "$tag:$piece" >> "$dir/release.zip" ;; esac
 done < "$dir/files"
-echo "225ac6cf7898b6d771c4cb8643a8346c9b6cf3771c6ae1104ffe3a42740b871c  $dir/release.zip" | shasum -a 256 -c -
+echo "969dd8ec62464e2b3f0732eda3e6f756484bac971191a5ad4c48aac50d375f8c  $dir/release.zip" | shasum -a 256 -c -
 ditto -x -k "$dir/release.zip" "$dir"
 codesign --verify --deep --strict "$dir/Tidy.app"
-test "$(plutil -extract CFBundleVersion raw "$dir/Tidy.app/Contents/Info.plist")" = 721
-if [[ "${1:-}" == "--check" ]]; then echo "Verified Tidy 7.2.1. No changes."; exit 0; fi
+test "$(plutil -extract CFBundleVersion raw "$dir/Tidy.app/Contents/Info.plist")" = 730
+if [[ "${1:-}" == "--check" ]]; then echo "Verified Tidy 7.3. No changes."; exit 0; fi
 [[ $# == 0 ]] || exit 2
 for app in "$target" "$PWD/Tidy.app"; do
   if [[ -e "$app" ]]; then test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = local.manish.Tidy; fi
@@ -67,4 +67,4 @@ trap - ERR
 for item in "$backup/"*.app; do if [[ -d "$item" ]]; then /usr/bin/trash "$item"; fi; done
 if [[ -f "$backup/current.zip" ]]; then /usr/bin/trash "$backup/current.zip"; fi
 rmdir "$backup"
-echo "Tidy 7.2.1 restored. Your later commits remain on $previous."
+echo "Tidy 7.3 restored. Your later commits remain on $previous."
